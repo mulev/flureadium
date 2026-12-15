@@ -17,6 +17,7 @@ import dev.mulev.flureadium.car.CarContentSource
 import dev.mulev.flureadium.car.CarContentStrings
 import dev.mulev.flureadium.car.CarNodeKind
 import dev.mulev.flureadium.car.CarTab
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
@@ -37,7 +38,7 @@ import kotlin.test.assertTrue
 /**
  * Covers the generalized Android Auto glue in [PluginLibrarySessionCallback]:
  * serving the browse tree and search from a [CarContentSource] (not a single
- * publication), showing a status row on an empty tree, forwarding a library-node
+ * publication), failing the root on an empty tree, forwarding a library-node
  * pick to the provider, and still seeking the open audiobook when a chapter is
  * picked.
  */
@@ -51,7 +52,6 @@ internal class PluginLibrarySessionCallbackTest {
         val tabs: List<CarTab> = emptyList(),
         val childrenByParent: Map<String, List<CarBrowseNode>> = emptyMap(),
         val searchResults: List<CarBrowseNode> = emptyList(),
-        val stringsValue: CarContentStrings? = null,
     ) : CarContentSource {
         val played = mutableListOf<String>()
         val searched = mutableListOf<String>()
@@ -67,7 +67,7 @@ internal class PluginLibrarySessionCallbackTest {
         }
 
         override fun strings(): ListenableFuture<CarContentStrings?> =
-            Futures.immediateFuture(stringsValue)
+            Futures.immediateFuture(null)
 
         override fun play(nodeId: String) {
             played.add(nodeId)
@@ -92,13 +92,6 @@ internal class PluginLibrarySessionCallbackTest {
             isNowPlaying = false,
         )
 
-    private fun strings() = CarContentStrings(
-        emptyRootTitle = "Nothing to play yet",
-        emptyRootSubtitle = "Add books to see them here",
-        voiceUnavailable = "This voice is not installed",
-        offline = "This book needs a connection",
-    )
-
     private fun publicationWith(chapterTitles: List<String?>): Publication {
         val publication = mock(Publication::class.java)
         val metadata = mock(Metadata::class.java)
@@ -121,6 +114,7 @@ internal class PluginLibrarySessionCallbackTest {
     ) = PluginLibrarySessionCallback(
         sourceProvider = { source },
         publicationProvider = { publication },
+        emptyRootState = EmptyRootState(),
     )
 
     private val session = mock(MediaLibrarySession::class.java)
@@ -185,31 +179,6 @@ internal class PluginLibrarySessionCallbackTest {
         assertEquals(2, children.size)
         assertEquals("continue", children[0].mediaId)
         assertEquals(true, children[0].mediaMetadata.isBrowsable)
-    }
-
-    @Test
-    fun onGetChildren_ofRoot_emptyTabsWithStrings_returnsStatusRow() {
-        val source = StubCarContentSource(tabs = emptyList(), stringsValue = strings())
-
-        val children = callback(source).onGetChildren(
-            session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null,
-        ).get().value!!
-
-        assertEquals(1, children.size)
-        assertEquals("Nothing to play yet", children[0].mediaMetadata.title)
-        assertEquals(false, children[0].mediaMetadata.isPlayable)
-        assertEquals(false, children[0].mediaMetadata.isBrowsable)
-    }
-
-    @Test
-    fun onGetChildren_ofRoot_emptyTabsNoStrings_returnsEmpty() {
-        val source = StubCarContentSource(tabs = emptyList(), stringsValue = null)
-
-        val children = callback(source).onGetChildren(
-            session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null,
-        ).get().value!!
-
-        assertTrue(children.isEmpty())
     }
 
     @Test

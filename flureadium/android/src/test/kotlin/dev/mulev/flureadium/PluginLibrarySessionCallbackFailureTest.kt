@@ -7,6 +7,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.navigators.AudiobookNavigator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -97,6 +98,7 @@ internal class PluginLibrarySessionCallbackFailureTest {
         PluginLibrarySessionCallback(
             sourceProvider = { null },
             publicationProvider = { null },
+            emptyRootState = EmptyRootState(),
         ).onCustomCommand(
             session,
             browser,

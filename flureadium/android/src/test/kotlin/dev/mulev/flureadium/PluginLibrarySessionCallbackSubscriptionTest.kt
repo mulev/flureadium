@@ -1,6 +1,7 @@
 package dev.mulev.flureadium
 
 import android.os.Build
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -12,12 +13,14 @@ import dev.mulev.flureadium.car.CarContentSource
 import dev.mulev.flureadium.car.CarContentStrings
 import dev.mulev.flureadium.car.CarNodeKind
 import dev.mulev.flureadium.car.CarTab
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -36,7 +39,7 @@ import kotlin.test.Test
 internal class PluginLibrarySessionCallbackSubscriptionTest {
 
     private class StubCarContentSource(
-        val tabs: List<CarTab> = emptyList(),
+        var tabs: List<CarTab> = emptyList(),
         val childrenByParent: Map<String, List<CarBrowseNode>> = emptyMap(),
         val stringsValue: CarContentStrings? = null,
     ) : CarContentSource {
@@ -77,10 +80,16 @@ internal class PluginLibrarySessionCallbackSubscriptionTest {
     private fun callback(source: CarContentSource?) = PluginLibrarySessionCallback(
         sourceProvider = { source },
         publicationProvider = { null },
+        emptyRootState = EmptyRootState(),
     )
 
     private val session = mock(MediaLibrarySession::class.java)
     private val browser = mock(MediaSession.ControllerInfo::class.java)
+
+    init {
+        // An empty root reports its error unless the session player is playing.
+        `when`(session.player).thenReturn(mock(Player::class.java))
+    }
 
     @Test
     fun notifySubscribedParents_notifiesSubscribedContainer_withRefetchedCount() {
@@ -110,27 +119,29 @@ internal class PluginLibrarySessionCallbackSubscriptionTest {
     }
 
     @Test
-    fun notifySubscribedParents_root_emptyTabsWithStrings_countIncludesStatusRow() {
+    fun notifySubscribedParents_root_emptyTabs_countIsZero() {
         val source = StubCarContentSource(tabs = emptyList(), stringsValue = strings())
         val cb = callback(source)
         cb.onSubscribe(session, browser, NodeBrowseTree.ROOT_ID, null)
 
         cb.notifySubscribedParents(session) { true }
 
-        // onGetChildren renders a single status row for an empty tree with strings,
-        // so the refresh must announce one child, not zero.
-        verify(session).notifyChildrenChanged(browser, NodeBrowseTree.ROOT_ID, 1, null)
+        // An empty root is an error result with no items, so it counts as zero.
+        verify(session).notifyChildrenChanged(browser, NodeBrowseTree.ROOT_ID, 0, null)
     }
 
     @Test
-    fun notifySubscribedParents_root_emptyTabsNoStrings_countIsZero() {
-        val source = StubCarContentSource(tabs = emptyList(), stringsValue = null)
+    fun notifySubscribedParents_root_reNotifiesZeroWhileEmpty_thenTabCountAfterFlip() {
+        val source = StubCarContentSource(tabs = emptyList(), stringsValue = strings())
         val cb = callback(source)
         cb.onSubscribe(session, browser, NodeBrowseTree.ROOT_ID, null)
 
         cb.notifySubscribedParents(session) { true }
-
         verify(session).notifyChildrenChanged(browser, NodeBrowseTree.ROOT_ID, 0, null)
+
+        source.tabs = listOf(CarTab("continue", "Continue", null), CarTab("library", "Library", null))
+        cb.notifySubscribedParents(session) { true }
+        verify(session).notifyChildrenChanged(browser, NodeBrowseTree.ROOT_ID, 2, null)
     }
 
     @Test

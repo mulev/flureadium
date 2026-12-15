@@ -7,6 +7,17 @@ import 'package:flureadium/flureadium.dart';
 /// `dev.mulev.flureadium/car` channel round-trips. A real provider, backed by
 /// the host app's own library store, lives in the consuming app.
 class StubCarContentProvider extends CarContentProvider {
+  /// [emptyLibrary] defaults to the `CAR_STUB_EMPTY` build define, so
+  /// `flutter run --dart-define=CAR_STUB_EMPTY=true` starts the car engine with
+  /// an empty library: Android Auto shows its full-screen error, CarPlay its
+  /// status-only root.
+  StubCarContentProvider({
+    this.emptyLibrary = const bool.fromEnvironment('CAR_STUB_EMPTY'),
+  });
+
+  /// When true the stub returns no root tabs, the host's empty-library signal.
+  final bool emptyLibrary;
+
   /// The host-owned, already-localized status copy the car renderer shows when
   /// the root is empty. The example is a demo host, so its copy is plain English.
   static final CarContentStrings strings = CarContentStrings(
@@ -17,11 +28,13 @@ class StubCarContentProvider extends CarContentProvider {
   );
 
   @override
-  Future<List<CarTab>> rootTabs() async => [
-    CarTab(id: 'continue', title: 'Continue', iconName: 'play.circle'),
-    CarTab(id: 'library', title: 'Library', iconName: 'books.vertical'),
-    CarTab(id: 'search', title: 'Search', iconName: 'magnifyingglass'),
-  ];
+  Future<List<CarTab>> rootTabs() async => emptyLibrary
+      ? const []
+      : [
+          CarTab(id: 'continue', title: 'Continue', iconName: 'play.circle'),
+          CarTab(id: 'library', title: 'Library', iconName: 'books.vertical'),
+          CarTab(id: 'search', title: 'Search', iconName: 'magnifyingglass'),
+        ];
 
   @override
   Future<List<CarBrowseNode>> children(String nodeId) async {

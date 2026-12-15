@@ -29,6 +29,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
@@ -43,6 +44,7 @@ import org.readium.navigator.media.common.Media3Adapter
 import org.readium.navigator.media.common.MediaNavigator
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Publication
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.FlureadiumCarEngine
 
 @OptIn(ExperimentalReadiumApi::class)
@@ -95,11 +97,26 @@ class PluginMediaService : MediaLibraryService() {
         val publication: Publication?,
     )
 
+    private val emptyRootState = EmptyRootState()
+
     internal val libraryCallback by lazy {
         PluginLibrarySessionCallback(
             sourceProvider = { FlureadiumCarEngine.source },
             publicationProvider = { binder.session.value?.publication },
+            emptyRootState = emptyRootState,
         )
+    }
+
+    /**
+     * Clears the Android Auto empty-library error as soon as the session's
+     * publication player starts playing, whichever path started it: a fresh
+     * openSession, the facade's REUSE path, or a navigator's resume. Without it,
+     * the notification controller would keep STATE_ERROR and its stripped commands.
+     */
+    private val clearEmptyRootOnPlay = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) emptyRootState.clear(librarySession)
+        }
     }
 
     private lateinit var browsePlayer: IdleBrowsePlayer
@@ -183,6 +200,7 @@ class PluginMediaService : MediaLibraryService() {
             // One persistent session: swap the real player in instead of building a
             // new session, so the browse surface (onGetSession) is never replaced.
             librarySession.player = pluginForwardingPlayer
+            pluginForwardingPlayer.addListener(clearEmptyRootOnPlay)
 
             sessionMutable.value = Session(navigator, publication)
         }
@@ -274,8 +292,9 @@ class PluginMediaService : MediaLibraryService() {
      * library changes. Posts onto the main looper because the browse
      * [dev.mulev.flureadium.car.CarContentSource] is method-channel-backed and
      * the [MediaLibrarySession] must be touched on its application thread, while
-     * the route can arrive on any thread. No-op until the persistent session
-     * exists.
+     * the route can arrive on any thread. It also clears the empty-library error
+     * once the host has tabs again, even when nothing is subscribed because
+     * Android Auto has disconnected. No-op until the persistent session exists.
      */
     fun refreshBrowse() {
         if (!::librarySession.isInitialized) return
@@ -283,7 +302,9 @@ class PluginMediaService : MediaLibraryService() {
             // Re-check on the main looper: a refresh queued just before onDestroy
             // must not touch a released session (instance is cleared on destroy).
             if (instance === this@PluginMediaService) {
-                libraryCallback.notifySubscribedParents(librarySession) { instance === this@PluginMediaService }
+                val isActive = { instance === this@PluginMediaService }
+                FlureadiumCarEngine.source?.let { emptyRootState.clearWhenTabs(librarySession, it, isActive) }
+                libraryCallback.notifySubscribedParents(librarySession, isActive)
             }
         }
     }

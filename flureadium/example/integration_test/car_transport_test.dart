@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:flureadium/flureadium.dart';
+import 'package:flureadium_example/car_stub.dart';
 
 /// A stand-in host provider with a tiny fixed library, so the transport can be
 /// driven end-to-end at the Dart level without a real head unit.
@@ -131,4 +132,36 @@ void main() {
         .cast<String, Object?>();
     expect(strings['emptyRootTitle'], 'Nothing to play yet');
   });
+
+  testWidgets(
+    'the example stub in empty-library mode round-trips no tabs and its strings',
+    (tester) async {
+      Flureadium().registerCarContentProvider(
+        StubCarContentProvider(emptyLibrary: true),
+        strings: StubCarContentProvider.strings,
+      );
+      expect((await nativeCall('rootTabs')) as List, isEmpty);
+      final strings = (await nativeCall('strings') as Map)
+          .cast<String, Object?>();
+      expect(
+        strings['emptyRootTitle'],
+        StubCarContentProvider.strings.emptyRootTitle,
+      );
+      expect(
+        strings['emptyRootSubtitle'],
+        StubCarContentProvider.strings.emptyRootSubtitle,
+      );
+
+      Flureadium().registerCarContentProvider(
+        StubCarContentProvider(),
+        strings: StubCarContentProvider.strings,
+      );
+      final tabs = (await nativeCall('rootTabs')) as List;
+      expect(tabs.map((t) => (t as Map)['id']), [
+        'continue',
+        'library',
+        'search',
+      ]);
+    },
+  );
 }

@@ -1,7 +1,6 @@
 package dev.mulev.flureadium.car
 
 import android.os.Build
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 import org.junit.runner.RunWith
@@ -16,7 +15,7 @@ import kotlin.test.assertTrue
 /**
  * Covers [NodeBrowseTree]'s pure mapping from car content types to media3
  * [androidx.media3.common.MediaItem]s: playable/browsable flags, progress
- * extras, artwork, and the root/tab/status shapes the Android Auto browse tree
+ * extras, artwork, and the root/tab shapes the Android Auto browse tree
  * is built from.
  */
 @UnstableApi
@@ -143,23 +142,5 @@ internal class NodeBrowseTreeTest {
         assertEquals("My Library", root.mediaMetadata.title)
         assertEquals(true, root.mediaMetadata.isBrowsable)
         assertEquals(false, root.mediaMetadata.isPlayable)
-    }
-
-    @Test
-    fun statusItem_isNeitherBrowsableNorPlayable_carryingTitleAndSubtitle() {
-        val item = NodeBrowseTree.statusItem("Nothing to play yet", "Add books to see them here")
-
-        assertEquals("Nothing to play yet", item.mediaMetadata.title)
-        assertEquals("Add books to see them here", item.mediaMetadata.subtitle)
-        assertEquals(false, item.mediaMetadata.isBrowsable)
-        assertEquals(false, item.mediaMetadata.isPlayable)
-    }
-
-    @Test
-    fun statusItem_usesMediaTypeMixed() {
-        // A status row is not an audiobook; it must not claim an audiobook media type.
-        val item = NodeBrowseTree.statusItem("Nothing to play yet", "Add books to see them here")
-
-        assertEquals(MediaMetadata.MEDIA_TYPE_MIXED, item.mediaMetadata.mediaType)
     }
 }

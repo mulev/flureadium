@@ -9,6 +9,7 @@ import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.FutureCallback
@@ -16,6 +17,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dev.mulev.flureadium.car.CarContentSource
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +82,7 @@ enum class NotificationPlayerCustomCommandButton(
 class PluginLibrarySessionCallback(
     private val sourceProvider: () -> CarContentSource?,
     private val publicationProvider: () -> Publication?,
+    private val emptyRootState: EmptyRootState,
 ) : MediaLibrarySession.Callback {
 
     val commandButtons: List<CommandButton> =
@@ -117,6 +120,7 @@ class PluginLibrarySessionCallback(
 
     override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
         super.onPostConnect(session, controller)
+        emptyRootState.onControllerConnected(session, controller)
         if (commandButtons.isNotEmpty()) {
             /* Setting custom player command buttons to mediaLibrarySession for player notification. */
             /* Set media-button preferences, so that skip buttons are replaces with seek */
@@ -163,7 +167,7 @@ class PluginLibrarySessionCallback(
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
         val source = sourceProvider() ?: return immediateItemList(emptyList(), params)
         return if (parentId == NodeBrowseTree.ROOT_ID) {
-            rootChildren(source, params)
+            rootChildren(session, source, params)
         } else {
             Futures.transform(
                 source.children(parentId),
@@ -174,12 +178,13 @@ class PluginLibrarySessionCallback(
     }
 
     /**
-     * The root's children are the provider's tabs. An empty tree shows a single
-     * non-selectable status row from the host's strings (so the head unit shows
-     * "nothing here" copy, not a blank screen), or nothing when no strings are
-     * registered.
+     * The root's children are the provider's tabs. No tabs means the library holds
+     * nothing playable: the root fails with ERROR_SESSION_SETUP_REQUIRED (media3
+     * hands Android Auto a null root) and [EmptyRootState] reports the host's
+     * message, so the head unit shows its full-screen error. Tabs clear that error.
      */
     private fun rootChildren(
+        session: MediaLibrarySession,
         source: CarContentSource,
         params: LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
@@ -187,15 +192,17 @@ class PluginLibrarySessionCallback(
             source.rootTabs(),
             { tabs ->
                 if (!tabs.isNullOrEmpty()) {
+                    emptyRootState.clear(session)
                     Futures.immediateFuture(itemListResult(NodeBrowseTree.tabItems(tabs), params))
                 } else {
                     Futures.transform(
                         source.strings(),
                         { strings ->
-                            val items = strings?.let {
-                                listOf(NodeBrowseTree.statusItem(it.emptyRootTitle, it.emptyRootSubtitle))
-                            } ?: emptyList()
-                            itemListResult(items, params)
+                            val message = strings?.let { "${it.emptyRootTitle}\n${it.emptyRootSubtitle}" }.orEmpty()
+                            emptyRootState.report(session, message)
+                            LibraryResult.ofError<ImmutableList<MediaItem>>(
+                                SessionError(SessionError.ERROR_SESSION_SETUP_REQUIRED, message),
+                            )
                         },
                         MoreExecutors.directExecutor(),
                     )
@@ -287,10 +294,11 @@ class PluginLibrarySessionCallback(
      * Re-notifies each subscribed controller so Android Auto re-queries its
      * parent. Invoked on `refreshCarContent`. The child count is taken from
      * [onGetChildren] itself, so the notified count matches exactly what a
-     * re-query returns — including the empty-state status row and the dropped
-     * `siri` nodes. Each subscription is notified when its own count resolves,
-     * via the per-controller `notifyChildrenChanged` overload so every
-     * subscriber keeps its own [LibraryParams]. [isActive] is re-checked when each
+     * re-query returns: an empty root counts as zero, because its result is an
+     * error, and dropped `siri` nodes are not counted. Each subscription is
+     * notified when its own count resolves, via the per-controller
+     * `notifyChildrenChanged` overload so every subscriber keeps its own
+     * [LibraryParams]. [isActive] is re-checked when each
      * deferred count resolves, so a session released mid-refresh is not notified.
      * Must run on the session's application (main) looper;
      * [PluginMediaService.refreshBrowse] posts it there.
