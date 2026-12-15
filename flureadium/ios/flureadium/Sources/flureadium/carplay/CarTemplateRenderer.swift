@@ -25,6 +25,9 @@ public final class CarTemplateRenderer {
   private var searchTemplateDelegate: NSObject?
   private let isKeyboardAvailable: () -> Bool
   private var tabTemplates: [(tab: CarTab, template: CPListTemplate)] = []
+  /// False until `presentRoot()` has had its first answer, so a refresh that
+  /// arrives before or during the initial fetch stays a no-op.
+  private var rootPresented = false
 
   public convenience init(
     interfaceController: CPInterfaceController,
@@ -63,30 +66,31 @@ public final class CarTemplateRenderer {
     setRoot(Self.emptyRoot(strings: fallbackStrings))
     bridge.strings { strings in
       let resolved = strings ?? self.fallbackStrings
-      self.bridge.rootTabs { tabs in
-        if !tabs.isEmpty {
-          let pairs = tabs.map {
-            (tab: $0, template: self.listTemplate(for: $0, strings: resolved))
-          }
-          self.tabTemplates = pairs
-          self.setRoot(CPTabBarTemplate(templates: pairs.map { $0.template }))
-        } else {
-          self.tabTemplates = []
-          self.setRoot(Self.emptyRoot(strings: resolved))
-        }
-      }
+      self.bridge.rootTabs { tabs in self.applyRoot(tabs: tabs, strings: resolved) }
     }
   }
 
-  /// Re-fetches each root tab's children and repaints its retained list template
-  /// so a live connection reflects a library mutation without a reconnect. A
-  /// no-op until `presentRoot()` has built the tab templates. Call on the main
-  /// thread (the CarPlay scene observer dispatches to main). Pushed detail lists
-  /// are not touched — they re-fetch on next navigation.
+  /// Re-asks the host for the root tabs so a live connection follows a library
+  /// mutation without a reconnect. When the tab ids changed — including a switch
+  /// between the empty root and the tab bar — the root is rebuilt with fresh
+  /// strings through the same path as `presentRoot()`, which replaces the
+  /// navigation stack. Otherwise each retained tab re-fetches its children and
+  /// repaints in place, and pushed detail lists re-fetch on next navigation. A
+  /// no-op until `presentRoot()` has had its first answer. Call on the main
+  /// thread (the CarPlay scene observer dispatches to main).
   public func refresh() {
-    for (tab, template) in tabTemplates {
-      bridge.children(of: tab.id) { nodes in
-        self.updateTabSections(nodes, for: tab, into: template)
+    guard rootPresented else { return }
+    bridge.rootTabs { tabs in
+      guard tabs.map({ $0.id }) == self.tabTemplates.map({ $0.tab.id }) else {
+        self.bridge.strings { strings in
+          self.applyRoot(tabs: tabs, strings: strings ?? self.fallbackStrings)
+        }
+        return
+      }
+      for (tab, template) in self.tabTemplates {
+        self.bridge.children(of: tab.id) { nodes in
+          self.updateTabSections(nodes, for: tab, into: template)
+        }
       }
     }
   }
@@ -112,6 +116,18 @@ public final class CarTemplateRenderer {
       bridge: bridge,
       isAudiobook: isAudiobook,
       push: push)
+  }
+
+  /// Sets the root for [tabs]: a tab bar with one retained list template per
+  /// tab, or the status-only empty root when there are none.
+  private func applyRoot(tabs: [CarTab], strings: CarContentStrings) {
+    rootPresented = true
+    tabTemplates = tabs.map { (tab: $0, template: listTemplate(for: $0, strings: strings)) }
+    if tabs.isEmpty {
+      setRoot(Self.emptyRoot(strings: strings))
+    } else {
+      setRoot(CPTabBarTemplate(templates: tabTemplates.map { $0.template }))
+    }
   }
 
   private func listTemplate(for tab: CarTab, strings: CarContentStrings) -> CPListTemplate {
