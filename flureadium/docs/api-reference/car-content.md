@@ -47,9 +47,11 @@ Flureadium().refreshCarContent();
 Call it on every browsable-set mutation: a book added, deleted, categorized,
 completed, or renamed. It is fire-and-forget and a no-op when no car surface is
 connected, so it is safe to call unconditionally; coalesce bursts on the host
-side so a bulk import collapses to one refresh. On iOS it repaints the retained
-root-tab list templates in place, leaving pushed detail lists to re-fetch on the
-next navigation. On Android it re-notifies each subscribed browse parent
+side so a bulk import collapses to one refresh. On iOS it asks for `rootTabs()`
+again. If the tab ids changed (the first book arrives while the empty root is
+showing, or the library empties), the root is rebuilt. Otherwise the retained
+root-tab lists repaint in place and pushed detail lists re-fetch on the next
+navigation. On Android it re-notifies each subscribed browse parent
 (`notifyChildrenChanged`), so Android Auto re-queries and repaints those rows.
 
 ## `CarContentProvider`

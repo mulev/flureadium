@@ -138,12 +138,12 @@ Adopting the scene lifecycle means `AppDelegate` no longer owns the window. The 
 
 The CarPlay scene renders a host's library as CarPlay templates and routes selections back to the host over a method channel. The host answers browse, search, and play through a `CarContentProvider`; flureadium owns the rendering, the host owns the content.
 
-- `CarTemplateRenderer` turns the node tree into templates: a `CPTabBarTemplate` of the root tabs, a `CPListTemplate` per tab, and child lists pushed on navigation. It sets a status root synchronously and fills each list asynchronously (`updateSections`) as the provider answers, so a cold connect is never blank. When the root has no tabs it shows a status-only empty view built from the host's `CarContentStrings`.
+- `CarTemplateRenderer` turns the node tree into templates: a `CPTabBarTemplate` of the root tabs, a `CPListTemplate` per tab, and child lists pushed on navigation. It sets a status root synchronously and fills each list asynchronously (`updateSections`) as the provider answers, so a cold connect is never blank. When the root has no tabs it shows a status-only empty view built from the host's `CarContentStrings`. `refresh()` asks for the root tabs again. If the tab ids changed, including a switch between the empty root and the tab bar, it rebuilds the root; otherwise it repaints each tab's list in place.
 - `CarListItemFactory` builds one `CPListItem` per node — mapping `progress` → `playbackProgress`, now-playing → `isPlaying`, and cover art → an async-loaded image — and stamps the node id on `userInfo` so a selection can be traced back to its node.
 - `CarPlayContentBridge` is the channel-backed data source on `dev.mulev.flureadium/car`. On a cold connect it briefly retries browse calls until the car engine's Dart handler is installed, so the startup race is not mistaken for an empty library.
 - The host runs a Dart car entrypoint on an app-scoped headless `FlutterEngine` so the channel can answer with no reader UI alive. The example does this in `carMain` + `CarPlayEngine`; a host picks its own engine strategy (a dedicated car engine, or a single shared app engine) without changing the renderer.
 
-The renderer, factory, and bridge are decoupled from the interface controller and the transport behind seams, so they are unit-tested without a live CarPlay scene (`CarTemplateRendererTests` / `CarListItemFactoryTests` / `CarContentModelsTests`). The node→template mapping is Swift, so those assertions live in the iOS XCTest suite; the provider/transport round-trip is covered in Dart.
+The renderer, factory, and bridge are decoupled from the interface controller and the transport behind seams, so they are unit-tested without a live CarPlay scene (`CarTemplateRendererTests` / `CarTemplateRendererRefreshTests` / `CarListItemFactoryTests` / `CarContentModelsTests`). The node→template mapping is Swift, so those assertions live in the iOS XCTest suite; the provider/transport round-trip is covered in Dart.
 
 The earlier single-audiobook chapter list (`CarPlayChapterList` / `CarPlayPlaybackBridge`) still drives the now-playing chapters path and is unchanged here; it folds into the node model in a later phase.
 
@@ -154,7 +154,7 @@ The earlier single-audiobook chapter list (`CarPlayChapterList` / `CarPlayPlayba
 - `carplay/CarBrowseNode.swift` — Swift mirror of the Dart car value types
 - `example/lib/car_stub.dart` — example stub `CarContentProvider` (STAGE-1)
 - `example/ios/Runner/CarPlayEngine.swift` — example's headless car engine
-- `example/ios/Runner/CarPlaySceneDelegate.swift` — thin scene adapter → renderer
+- `example/ios/Runner/CarPlaySceneDelegate.swift` — thin scene adapter → renderer; calls `refresh()` on `.flureadiumCarContentShouldRefresh`
 - `example/ios/Runner/Runner.entitlements` — CarPlay-audio entitlement (reference template)
 
 ### CarPlay search: Siri assistant cell and typed search
