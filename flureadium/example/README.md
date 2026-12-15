@@ -6,9 +6,11 @@ A minimal single-screen Flutter app that exercises all flureadium plugin capabil
 
 ```
 lib/
-└── main.dart           # Single file — ExampleApp + ReaderPage
+├── main.dart           # ExampleApp + ReaderPage, plus the carMain car-engine entrypoint
+└── car_stub.dart       # Fake car library served to CarPlay / Android Auto
 integration_test/
 ├── launch_test.dart        # App launches without crash
+├── car_transport_test.dart # Car channel round-trip, including the stub's empty-library mode
 ├── epub_test.dart          # Open EPUB, navigate, preferences, highlight, close
 ├── epub_tts_test.dart      # TTS enable/disable, voice cycling, position restore
 ├── epub_tts_web_test.dart  # Web Speech API TTS tests
@@ -28,6 +30,15 @@ The app auto-opens `moby_dick.epub` on launch. A control panel at the bottom let
 cd flureadium/example
 flutter run
 ```
+
+## Car stub: empty library
+
+```bash
+cd flureadium/example
+flutter run --dart-define=CAR_STUB_EMPTY=true
+```
+
+With this define the car stub (`lib/car_stub.dart`) returns no root tabs. Android Auto (the Desktop Head Unit or the Media Controller Test app) then shows its full-screen error with the stub's copy, and CarPlay shows its status-only root.
 
 ## Running Integration Tests
 
