@@ -257,7 +257,7 @@ class PluginLibrarySessionCallback(
         )
     }
 
-    /* --- Browse refresh: track subscribers, re-notify on refreshCarContent --- */
+    /* --- Browse refresh: track subscribers, re-notify on refreshBrowse --- */
 
     private data class Subscription(
         val controller: MediaSession.ControllerInfo,
@@ -280,7 +280,9 @@ class PluginLibrarySessionCallback(
             subscriptions.removeAll { it.controller == browser && it.parentId == parentId }
             subscriptions.add(Subscription(browser, parentId, params))
         }
-        return super.onSubscribe(session, browser, parentId, params)
+        // Not super: its default asks onGetItem, which this tree does not serve, and media3
+        // drops a rejected subscription, so notifyChildrenChanged would never reach the browser.
+        return Futures.immediateFuture(LibraryResult.ofVoid())
     }
 
     override fun onUnsubscribe(
@@ -305,7 +307,7 @@ class PluginLibrarySessionCallback(
 
     /**
      * Re-notifies each subscribed controller so Android Auto re-queries its
-     * parent. Invoked on `refreshCarContent`. The child count is taken from
+     * parent. Invoked by [PluginMediaService.refreshBrowse]. The child count is taken from
      * [children], the path [onGetChildren] serves, so the notified count matches
      * exactly what a re-query returns: an empty root counts as zero, whether it
      * fails or lists nothing, and dropped `siri` nodes are not counted. Each subscription is

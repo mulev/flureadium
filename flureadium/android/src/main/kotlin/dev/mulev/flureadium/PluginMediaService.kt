@@ -162,6 +162,8 @@ class PluginMediaService : MediaLibraryService() {
                 librarySession.player = browsePlayer
                 session.navigator.close()
                 sessionMutable.value = null
+                // The root reports an empty library only without an open book, so subscribers must re-query.
+                refreshBrowse()
             }
         }
 
@@ -279,7 +281,8 @@ class PluginMediaService : MediaLibraryService() {
     /**
      * Re-notifies subscribed Android Auto browse parents so they re-query the
      * host library. Invoked by the `/main` `refreshCarContent` route when the
-     * library changes. Posts onto the main looper because the browse
+     * library changes, and by [Binder.closeSession]. Posts onto the main looper
+     * because the browse
      * [dev.mulev.flureadium.car.CarContentSource] is method-channel-backed and
      * the [MediaLibrarySession] must be touched on its application thread, while
      * the route can arrive on any thread. It also clears the empty-library error

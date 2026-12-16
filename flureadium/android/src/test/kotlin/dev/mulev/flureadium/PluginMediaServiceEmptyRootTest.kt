@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
@@ -49,7 +50,8 @@ import kotlin.test.assertTrue
  * session, a media3 browser and a media notification controller: the error is
  * held until that controller connects, refresh (with or without subscribers)
  * and opening a publication clear it, and it is never set while a publication
- * is open, so the open book stays resumable.
+ * is open, so the open book stays resumable. Closing the book re-notifies the
+ * subscribed root, so an empty library shows its message again.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -74,7 +76,12 @@ internal class PluginMediaServiceEmptyRootTest {
     }
 
     private class MutableCarContentSource(var tabs: List<CarTab> = emptyList()) : CarContentSource {
-        override fun rootTabs(): ListenableFuture<List<CarTab>> = Futures.immediateFuture(tabs)
+        var rootTabsCalls = 0
+
+        override fun rootTabs(): ListenableFuture<List<CarTab>> {
+            rootTabsCalls++
+            return Futures.immediateFuture(tabs)
+        }
 
         override fun children(nodeId: String): ListenableFuture<List<CarBrowseNode>> =
             Futures.immediateFuture(emptyList())
@@ -100,6 +107,9 @@ internal class PluginMediaServiceEmptyRootTest {
     private val message = "Nothing to play yet\nAdd books to see them here"
     private val source = MutableCarContentSource()
     private val controllers = mutableListOf<MediaController>()
+    /** Parent ids every browser was told changed, in order. */
+    private val childrenChanged = mutableListOf<String>()
+    private var destroyed = false
     private lateinit var serviceController: ServiceController<PluginMediaService>
     private lateinit var service: PluginMediaService
     private lateinit var session: MediaLibrarySession
@@ -116,7 +126,7 @@ internal class PluginMediaServiceEmptyRootTest {
     fun tearDown() {
         controllers.forEach { it.release() }
         idle()
-        serviceController.destroy()
+        if (!destroyed) serviceController.destroy()
         FlureadiumCarEngine.source = null
     }
 
@@ -129,6 +139,18 @@ internal class PluginMediaServiceEmptyRootTest {
 
     private fun browser(): MediaBrowser =
         MediaBrowser.Builder(RuntimeEnvironment.getApplication(), session.token)
+            .setListener(
+                object : MediaBrowser.Listener {
+                    override fun onChildrenChanged(
+                        browser: MediaBrowser,
+                        parentId: String,
+                        itemCount: Int,
+                        params: LibraryParams?,
+                    ) {
+                        childrenChanged += parentId
+                    }
+                },
+            )
             .buildAsync()
             .await()
             .also { controllers += it }
@@ -229,19 +251,39 @@ internal class PluginMediaServiceEmptyRootTest {
     }
 
     @Test
-    fun closeSession_letsEmptyRootReportAgain() {
+    fun closeSession_reNotifiesSubscribedRoot_soEmptyLibraryReportsAgain() {
         val notification = notificationController()
         val browser = browser()
         val binder = binder()
+        browser.subscribe(NodeBrowseTree.ROOT_ID, null).await()
         queryEmptyRoot(browser)
         binder.openSession(navigator())
-        binder.closeSession()
         idle()
         assertErrorCleared(notification)
 
-        queryEmptyRoot(browser)
+        // A head unit never re-queries by itself, so the close must tell it to.
+        binder.closeSession()
+        idle()
 
+        assertEquals(listOf(NodeBrowseTree.ROOT_ID), childrenChanged)
         assertErrorSet(notification)
+        queryEmptyRoot(browser)
+    }
+
+    @Test
+    fun destroy_withOpenBookAndSubscribedRoot_touchesNothingAfterRelease() {
+        val browser = browser()
+        browser.subscribe(NodeBrowseTree.ROOT_ID, null).await()
+        binder().openSession(navigator())
+        idle()
+        val fetchesBefore = source.rootTabsCalls
+
+        serviceController.destroy()
+        destroyed = true
+        idle()
+
+        // No tab fetch, so nothing can notify, report or clear.
+        assertEquals(fetchesBefore, source.rootTabsCalls)
     }
 
     @Test
