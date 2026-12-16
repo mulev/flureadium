@@ -29,7 +29,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
@@ -105,18 +104,6 @@ class PluginMediaService : MediaLibraryService() {
             publicationProvider = { binder.session.value?.publication },
             emptyRootState = emptyRootState,
         )
-    }
-
-    /**
-     * Clears the Android Auto empty-library error as soon as the session's
-     * publication player starts playing, whichever path started it: a fresh
-     * openSession, the facade's REUSE path, or a navigator's resume. Without it,
-     * the notification controller would keep STATE_ERROR and its stripped commands.
-     */
-    private val clearEmptyRootOnPlay = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) emptyRootState.clear(librarySession)
-        }
     }
 
     private lateinit var browsePlayer: IdleBrowsePlayer
@@ -200,7 +187,10 @@ class PluginMediaService : MediaLibraryService() {
             // One persistent session: swap the real player in instead of building a
             // new session, so the browse surface (onGetSession) is never replaced.
             librarySession.player = pluginForwardingPlayer
-            pluginForwardingPlayer.addListener(clearEmptyRootOnPlay)
+            // An open publication ends the empty state, and the root never reports
+            // it again while one is open (REUSE keeps it open, so it needs nothing),
+            // so the notification controller gets its play/pause back here.
+            emptyRootState.clear(librarySession)
 
             sessionMutable.value = Session(navigator, publication)
         }
@@ -303,6 +293,9 @@ class PluginMediaService : MediaLibraryService() {
             // must not touch a released session (instance is cleared on destroy).
             if (instance === this@PluginMediaService) {
                 val isActive = { instance === this@PluginMediaService }
+                // ponytail: with the root subscribed, rootTabs() is fetched twice per refresh
+                // (here and in notifySubscribedParents -> rootChildren); share one fetch if
+                // that extra channel round trip ever shows up.
                 FlureadiumCarEngine.source?.let { emptyRootState.clearWhenTabs(librarySession, it, isActive) }
                 libraryCallback.notifySubscribedParents(librarySession, isActive)
             }

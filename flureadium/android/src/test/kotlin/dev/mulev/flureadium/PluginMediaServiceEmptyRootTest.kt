@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -46,8 +47,9 @@ import kotlin.test.assertTrue
 /**
  * Runs the Android Auto empty-library error through the real [PluginMediaService]
  * session, a media3 browser and a media notification controller: the error is
- * held until that controller connects, and refresh (with or without
- * subscribers) and every way playback starts clear it.
+ * held until that controller connects, refresh (with or without subscribers)
+ * and opening a publication clear it, and it is never set while a publication
+ * is open, so the open book stays resumable.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -61,22 +63,14 @@ internal class PluginMediaServiceEmptyRootTest {
         MediaNavigator<MediaNavigator.Location, MediaNavigator.Playback, MediaNavigator.ReadingOrder>,
         Media3Adapter
 
-    /** A ready, paused one-item player whose play/pause actually toggles. */
+    /** A ready, paused one-item player that offers play/pause. */
     private class FakePlayer : SimpleBasePlayer(Looper.getMainLooper()) {
-        private var playWhenReady = false
-
         override fun getState(): State =
             State.Builder()
                 .setAvailableCommands(Player.Commands.Builder().add(Player.COMMAND_PLAY_PAUSE).build())
                 .setPlaylist(listOf(MediaItemData.Builder("track0").build()))
                 .setPlaybackState(Player.STATE_READY)
-                .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
                 .build()
-
-        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-            this.playWhenReady = playWhenReady
-            return Futures.immediateVoidFuture()
-        }
     }
 
     private class MutableCarContentSource(var tabs: List<CarTab> = emptyList()) : CarContentSource {
@@ -207,59 +201,58 @@ internal class PluginMediaServiceEmptyRootTest {
     }
 
     @Test
-    fun openSessionThenPlay_clearsError() {
+    fun openSession_clearsError() {
         val notification = notificationController()
         queryEmptyRoot(browser())
         assertErrorSet(notification)
 
         binder().openSession(navigator())
-        session.player.play()
         idle()
 
         assertErrorCleared(notification)
     }
 
     @Test
-    fun reusedSessionThenPlay_clearsError() {
-        val notification = notificationController()
-        val binder = binder()
-        val navigator = navigator()
-        binder.openSession(navigator)
-        idle()
-        queryEmptyRoot(browser())
-        assertErrorSet(notification)
-
-        binder.openSession(navigator)
-        session.player.play()
-        idle()
-
-        assertErrorCleared(notification)
-    }
-
-    @Test
-    fun playOnOpenPublication_clearsError_andPauseLetsItReportAgain() {
+    fun emptyRoot_withPublicationOpenAndPaused_listsNothingAndKeepsPlayPause() {
         val notification = notificationController()
         val browser = browser()
         binder().openSession(navigator())
         idle()
-        queryEmptyRoot(browser)
-        assertErrorSet(notification)
 
-        session.player.play()
+        // A null root would make Android Auto show its full-screen error over a
+        // book the user can still resume, so the root lists nothing instead.
+        val result = browser.getChildren(NodeBrowseTree.ROOT_ID, 0, 100, null).await()
+
+        assertEquals(LibraryResult.RESULT_SUCCESS, result.resultCode)
+        assertTrue(result.value!!.isEmpty())
+        assertErrorCleared(notification)
+    }
+
+    @Test
+    fun closeSession_letsEmptyRootReportAgain() {
+        val notification = notificationController()
+        val browser = browser()
+        val binder = binder()
+        queryEmptyRoot(browser)
+        binder.openSession(navigator())
+        binder.closeSession()
         idle()
         assertErrorCleared(notification)
 
-        session.player.pause()
-        idle()
         queryEmptyRoot(browser)
+
         assertErrorSet(notification)
     }
 
     @Test
-    fun emptyRoot_withoutNotificationController_failsRootWithoutThrowing() {
+    fun pendingError_isDroppedWhenPublicationOpensBeforeNotificationControllerConnects() {
         queryEmptyRoot(browser())
+        binder().openSession(navigator())
+        idle()
 
-        assertNull(session.mediaNotificationControllerInfo)
+        val notification = notificationController()
+
+        assertErrorCleared(notification)
     }
 
     @Test

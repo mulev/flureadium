@@ -1,7 +1,8 @@
 package dev.mulev.flureadium
 
 import android.os.Build
-import androidx.media3.common.Player
+import android.os.Looper
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -17,6 +18,7 @@ import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -83,13 +85,12 @@ internal class PluginLibrarySessionCallbackSubscriptionTest {
         emptyRootState = EmptyRootState(),
     )
 
-    private val session = mock(MediaLibrarySession::class.java)
-    private val browser = mock(MediaSession.ControllerInfo::class.java)
-
-    init {
-        // An empty root reports its error unless the session player is playing.
-        `when`(session.player).thenReturn(mock(Player::class.java))
+    private val session = mock(MediaLibrarySession::class.java).also {
+        // No publication open, and a notification controller to carry the empty-root error.
+        `when`(it.player).thenReturn(IdleBrowsePlayer(Looper.getMainLooper()))
+        `when`(it.mediaNotificationControllerInfo).thenReturn(mock(MediaSession.ControllerInfo::class.java))
     }
+    private val browser = mock(MediaSession.ControllerInfo::class.java)
 
     @Test
     fun notifySubscribedParents_notifiesSubscribedContainer_withRefetchedCount() {
@@ -116,18 +117,6 @@ internal class PluginLibrarySessionCallbackSubscriptionTest {
         cb.notifySubscribedParents(session) { true }
 
         verify(session).notifyChildrenChanged(browser, NodeBrowseTree.ROOT_ID, 2, null)
-    }
-
-    @Test
-    fun notifySubscribedParents_root_emptyTabs_countIsZero() {
-        val source = StubCarContentSource(tabs = emptyList(), stringsValue = strings())
-        val cb = callback(source)
-        cb.onSubscribe(session, browser, NodeBrowseTree.ROOT_ID, null)
-
-        cb.notifySubscribedParents(session) { true }
-
-        // An empty root is an error result with no items, so it counts as zero.
-        verify(session).notifyChildrenChanged(browser, NodeBrowseTree.ROOT_ID, 0, null)
     }
 
     @Test
@@ -227,6 +216,20 @@ internal class PluginLibrarySessionCallbackSubscriptionTest {
         cb.notifySubscribedParents(session) { false }
 
         verify(session, never()).notifyChildrenChanged(browser, "p1", 1, null)
+    }
+
+    @Test
+    fun notifySubscribedParents_root_whenInactive_neitherReportsNorClearsEmptyRootError() {
+        val source = StubCarContentSource(tabs = emptyList(), stringsValue = strings())
+        val cb = callback(source)
+        cb.onSubscribe(session, browser, NodeBrowseTree.ROOT_ID, null)
+
+        // A refresh that resolves after the session is released must not touch it.
+        cb.notifySubscribedParents(session) { false }
+        source.tabs = listOf(CarTab("library", "Library", null))
+        cb.notifySubscribedParents(session) { false }
+
+        verify(session, never()).setPlaybackException(any<MediaSession.ControllerInfo>(), any<PlaybackException>())
     }
 
     @Test

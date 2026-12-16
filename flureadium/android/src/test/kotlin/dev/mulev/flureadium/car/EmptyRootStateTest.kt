@@ -2,7 +2,6 @@ package dev.mulev.flureadium.car
 
 import android.os.Build
 import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import com.google.common.util.concurrent.Futures
@@ -23,8 +22,8 @@ import kotlin.test.assertEquals
 
 /**
  * Covers [EmptyRootState]: the empty-library error goes on the media notification
- * controller only, waits for that controller when it has not connected yet, is
- * never set while playing, and every clear path drops it.
+ * controller only, waits for that controller when it has not connected yet, and
+ * every clear path drops it.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -33,10 +32,8 @@ internal class EmptyRootStateTest {
 
     private val message = "Nothing to play yet\nAdd books to see them here"
 
-    private val player = mock(Player::class.java)
     private val notification = mock(MediaSession.ControllerInfo::class.java)
     private val session = mock(MediaSession::class.java).also {
-        `when`(it.player).thenReturn(player)
         `when`(it.mediaNotificationControllerInfo).thenReturn(notification)
     }
     private val state = EmptyRootState()
@@ -64,17 +61,6 @@ internal class EmptyRootStateTest {
     }
 
     @Test
-    fun report_whilePlaying_setsNothing_andNothingIsAppliedOnConnect() {
-        `when`(player.isPlaying).thenReturn(true)
-        state.report(session, message)
-        `when`(player.isPlaying).thenReturn(false)
-        `when`(session.isMediaNotificationController(notification)).thenReturn(true)
-        state.onControllerConnected(session, notification)
-
-        verifyNothingSet()
-    }
-
-    @Test
     fun report_beforeNotificationControllerConnects_isAppliedOnConnect() {
         `when`(session.mediaNotificationControllerInfo).thenReturn(null)
         state.report(session, message)
@@ -99,20 +85,6 @@ internal class EmptyRootStateTest {
         `when`(session.isMediaNotificationController(notification)).thenReturn(true)
         state.onControllerConnected(session, notification)
         verifyErrorSetOn(notification)
-    }
-
-    @Test
-    fun onControllerConnected_whilePlaying_dropsPendingError() {
-        `when`(session.mediaNotificationControllerInfo).thenReturn(null)
-        state.report(session, message)
-        `when`(session.isMediaNotificationController(notification)).thenReturn(true)
-        `when`(player.isPlaying).thenReturn(true)
-
-        state.onControllerConnected(session, notification)
-        `when`(player.isPlaying).thenReturn(false)
-        state.onControllerConnected(session, notification)
-
-        verifyNothingSet()
     }
 
     @Test

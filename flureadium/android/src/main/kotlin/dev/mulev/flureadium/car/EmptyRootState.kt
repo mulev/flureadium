@@ -17,9 +17,11 @@ private const val TAG = "EmptyRootState"
  * reads to show its full-screen error. A per-controller error on Android Auto's
  * own legacy browser is a no-op in media3 1.8.0.
  *
- * Setting it strips the notification controller's player commands, so every
- * path that ends the empty state clears it. One instance per session, owned by
- * PluginMediaService. Main (application) looper only.
+ * Setting it strips the notification controller's player commands, so it is
+ * reported only while no publication is open (PluginLibrarySessionCallback
+ * decides that) and every path that ends the empty state clears it, opening a
+ * publication included. One instance per session, owned by PluginMediaService.
+ * Main (application) looper only.
  */
 @UnstableApi
 class EmptyRootState {
@@ -28,11 +30,10 @@ class EmptyRootState {
     private var pending: PlaybackException? = null
 
     /**
-     * Reports the empty library with [message] unless the session player is
-     * playing. Holds it as pending when no notification controller is connected yet.
+     * Reports the empty library with [message]. Holds it as pending when no
+     * notification controller is connected yet.
      */
     fun report(session: MediaSession, message: String) {
-        if (session.player.isPlaying) return
         val exception = PlaybackException(message, null, PlaybackException.ERROR_CODE_SETUP_REQUIRED)
         val controller = session.mediaNotificationControllerInfo
         if (controller == null) {
@@ -49,7 +50,7 @@ class EmptyRootState {
         val exception = pending ?: return
         if (!session.isMediaNotificationController(controller)) return
         pending = null
-        if (!session.player.isPlaying) session.setPlaybackException(controller, exception)
+        session.setPlaybackException(controller, exception)
     }
 
     /** Drops a pending or reported error; media3 makes the reset a no-op when none is set. */

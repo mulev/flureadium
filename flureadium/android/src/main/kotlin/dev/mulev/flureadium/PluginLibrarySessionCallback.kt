@@ -164,45 +164,58 @@ class PluginLibrarySessionCallback(
         page: Int,
         pageSize: Int,
         params: LibraryParams?
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+        // media3 dispatches this only on a live session.
+        children(session, parentId, params) { true }
+
+    /** [isActive] gates the root's [EmptyRootState] side effects (see [notifySubscribedParents]). */
+    private fun children(
+        session: MediaLibrarySession,
+        parentId: String,
+        params: LibraryParams?,
+        isActive: () -> Boolean,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
         val source = sourceProvider() ?: return immediateItemList(emptyList(), params)
-        return if (parentId == NodeBrowseTree.ROOT_ID) {
-            rootChildren(session, source, params)
-        } else {
-            Futures.transform(
-                source.children(parentId),
-                { nodes -> itemListResult(NodeBrowseTree.nodeItems(nodes), params) },
-                MoreExecutors.directExecutor(),
-            )
-        }
+        if (parentId == NodeBrowseTree.ROOT_ID) return rootChildren(session, source, params, isActive)
+        return Futures.transform(
+            source.children(parentId),
+            { nodes -> itemListResult(NodeBrowseTree.nodeItems(nodes), params) },
+            MoreExecutors.directExecutor(),
+        )
     }
 
     /**
-     * The root's children are the provider's tabs. No tabs means the library holds
-     * nothing playable: the root fails with ERROR_SESSION_SETUP_REQUIRED (media3
-     * hands Android Auto a null root) and [EmptyRootState] reports the host's
-     * message, so the head unit shows its full-screen error. Tabs clear that error.
+     * The root's children are the provider's tabs; tabs clear the empty-library
+     * error. No tabs, the host's strings, and no publication open (the session
+     * still has its [IdleBrowsePlayer]) mean the library is empty: the root fails
+     * with ERROR_SESSION_SETUP_REQUIRED (media3 hands Android Auto a null root) and
+     * [EmptyRootState] reports the host's message, so the head unit shows its
+     * full-screen error. Otherwise no tabs lists nothing: null strings mean the car
+     * engine has not answered yet, and a null root over an open publication would
+     * cover a book the user can still resume.
      */
     private fun rootChildren(
         session: MediaLibrarySession,
         source: CarContentSource,
         params: LibraryParams?,
+        isActive: () -> Boolean,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
         Futures.transformAsync(
             source.rootTabs(),
             { tabs ->
                 if (!tabs.isNullOrEmpty()) {
-                    emptyRootState.clear(session)
-                    Futures.immediateFuture(itemListResult(NodeBrowseTree.tabItems(tabs), params))
+                    if (isActive()) emptyRootState.clear(session)
+                    immediateItemList(NodeBrowseTree.tabItems(tabs), params)
                 } else {
                     Futures.transform(
                         source.strings(),
                         { strings ->
-                            val message = strings?.let { "${it.emptyRootTitle}\n${it.emptyRootSubtitle}" }.orEmpty()
-                            emptyRootState.report(session, message)
-                            LibraryResult.ofError<ImmutableList<MediaItem>>(
-                                SessionError(SessionError.ERROR_SESSION_SETUP_REQUIRED, message),
-                            )
+                            if (strings == null || session.player !is IdleBrowsePlayer) {
+                                return@transform itemListResult(emptyList(), params)
+                            }
+                            val message = "${strings.emptyRootTitle}\n${strings.emptyRootSubtitle}"
+                            if (isActive()) emptyRootState.report(session, message)
+                            LibraryResult.ofError(SessionError(SessionError.ERROR_SESSION_SETUP_REQUIRED, message))
                         },
                         MoreExecutors.directExecutor(),
                     )
@@ -293,13 +306,14 @@ class PluginLibrarySessionCallback(
     /**
      * Re-notifies each subscribed controller so Android Auto re-queries its
      * parent. Invoked on `refreshCarContent`. The child count is taken from
-     * [onGetChildren] itself, so the notified count matches exactly what a
-     * re-query returns: an empty root counts as zero, because its result is an
-     * error, and dropped `siri` nodes are not counted. Each subscription is
+     * [children], the path [onGetChildren] serves, so the notified count matches
+     * exactly what a re-query returns: an empty root counts as zero, whether it
+     * fails or lists nothing, and dropped `siri` nodes are not counted. Each subscription is
      * notified when its own count resolves, via the per-controller
      * `notifyChildrenChanged` overload so every subscriber keeps its own
      * [LibraryParams]. [isActive] is re-checked when each
-     * deferred count resolves, so a session released mid-refresh is not notified.
+     * deferred count resolves, so a session released mid-refresh is neither
+     * notified nor has its empty-library error reported or cleared.
      * Must run on the session's application (main) looper;
      * [PluginMediaService.refreshBrowse] posts it there.
      */
@@ -309,7 +323,7 @@ class PluginLibrarySessionCallback(
         current.forEach { sub ->
             val countFuture: ListenableFuture<Int> =
                 Futures.transform(
-                    onGetChildren(session, sub.controller, sub.parentId, 0, Int.MAX_VALUE, sub.params),
+                    children(session, sub.parentId, sub.params, isActive),
                     { it?.value?.size ?: 0 },
                     MoreExecutors.directExecutor(),
                 )

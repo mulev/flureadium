@@ -2,13 +2,16 @@ package dev.mulev.flureadium
 
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -21,7 +24,12 @@ import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
+import org.mockito.ArgumentCaptor
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.eq
+import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -38,9 +46,9 @@ import kotlin.test.assertTrue
 /**
  * Covers the generalized Android Auto glue in [PluginLibrarySessionCallback]:
  * serving the browse tree and search from a [CarContentSource] (not a single
- * publication), failing the root on an empty tree, forwarding a library-node
- * pick to the provider, and still seeking the open audiobook when a chapter is
- * picked.
+ * publication), failing the root on an empty library (and only then), forwarding
+ * a library-node pick to the provider, and still seeking the open audiobook when
+ * a chapter is picked.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -52,6 +60,7 @@ internal class PluginLibrarySessionCallbackTest {
         val tabs: List<CarTab> = emptyList(),
         val childrenByParent: Map<String, List<CarBrowseNode>> = emptyMap(),
         val searchResults: List<CarBrowseNode> = emptyList(),
+        val stringsValue: CarContentStrings? = null,
     ) : CarContentSource {
         val played = mutableListOf<String>()
         val searched = mutableListOf<String>()
@@ -67,7 +76,7 @@ internal class PluginLibrarySessionCallbackTest {
         }
 
         override fun strings(): ListenableFuture<CarContentStrings?> =
-            Futures.immediateFuture(null)
+            Futures.immediateFuture(stringsValue)
 
         override fun play(nodeId: String) {
             played.add(nodeId)
@@ -79,6 +88,15 @@ internal class PluginLibrarySessionCallbackTest {
             bookmarks++
         }
     }
+
+    private fun strings() = CarContentStrings(
+        emptyRootTitle = "Nothing to play yet",
+        emptyRootSubtitle = "Add books to see them here",
+        voiceUnavailable = "This voice is not installed",
+        offline = "This book needs a connection",
+    )
+
+    private val message = "Nothing to play yet\nAdd books to see them here"
 
     private fun node(id: String, title: String, kind: CarNodeKind = CarNodeKind.audiobook, playable: Boolean = true) =
         CarBrowseNode(
@@ -117,8 +135,16 @@ internal class PluginLibrarySessionCallbackTest {
         emptyRootState = EmptyRootState(),
     )
 
-    private val session = mock(MediaLibrarySession::class.java)
+    private val notification = mock(MediaSession.ControllerInfo::class.java)
+    private val session = mock(MediaLibrarySession::class.java).also {
+        // No publication open: the session still has its idle browse player.
+        `when`(it.player).thenReturn(IdleBrowsePlayer(Looper.getMainLooper()))
+        `when`(it.mediaNotificationControllerInfo).thenReturn(notification)
+    }
     private val browser = mock(MediaSession.ControllerInfo::class.java)
+
+    private fun rootChildren(source: CarContentSource) =
+        callback(source).onGetChildren(session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null).get()
 
     @Test
     fun commandButtons_exposeRewindForwardAndBookmark() {
@@ -164,7 +190,7 @@ internal class PluginLibrarySessionCallbackTest {
     }
 
     @Test
-    fun onGetChildren_ofRoot_returnsOneBrowsableItemPerTab() {
+    fun onGetChildren_ofRoot_returnsOneBrowsableItemPerTab_andClearsEmptyRootError() {
         val source = StubCarContentSource(
             tabs = listOf(
                 CarTab("continue", "Continue", "play.circle"),
@@ -172,13 +198,34 @@ internal class PluginLibrarySessionCallbackTest {
             ),
         )
 
-        val children = callback(source).onGetChildren(
-            session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null,
-        ).get().value!!
+        val children = rootChildren(source).value!!
 
         assertEquals(2, children.size)
         assertEquals("continue", children[0].mediaId)
         assertEquals(true, children[0].mediaMetadata.isBrowsable)
+        verify(session).setPlaybackException(eq(notification), isNull())
+    }
+
+    @Test
+    fun onGetChildren_ofRoot_emptyTabsWithStrings_failsRootAndReportsMessage() {
+        val result = rootChildren(StubCarContentSource(stringsValue = strings()))
+
+        assertEquals(SessionError.ERROR_SESSION_SETUP_REQUIRED, result.resultCode)
+        assertEquals(message, result.sessionError?.message)
+        val captor = ArgumentCaptor.forClass(PlaybackException::class.java)
+        verify(session).setPlaybackException(eq(notification), captor.capture())
+        assertEquals(PlaybackException.ERROR_CODE_SETUP_REQUIRED, captor.value.errorCode)
+        assertEquals(message, captor.value.message)
+    }
+
+    @Test
+    fun onGetChildren_ofRoot_emptyTabsWithoutStrings_listsNothingAndSetsNoError() {
+        // Null strings mean the car engine has not answered yet, not an empty library.
+        val result = rootChildren(StubCarContentSource(stringsValue = null))
+
+        assertEquals(LibraryResult.RESULT_SUCCESS, result.resultCode)
+        assertTrue(result.value!!.isEmpty())
+        verify(session, never()).setPlaybackException(any<MediaSession.ControllerInfo>(), any<PlaybackException>())
     }
 
     @Test
