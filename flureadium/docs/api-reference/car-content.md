@@ -61,7 +61,7 @@ before any UI is alive, so answers usually come from the host's own storage.
 
 | Method | Returns |
 |--------|---------|
-| `rootTabs()` | The top-level tabs, for example Continue, Library, Search. Returning no tabs signals an empty library: Android Auto shows its full-screen error, CarPlay its status-only root. |
+| `rootTabs()` | The top-level tabs, for example Continue, Library, Search. Returning no tabs signals an empty library: Android Auto shows its full-screen error (unless a publication is open), CarPlay its status-only root. |
 | `children(nodeId)` | The rows nested under a tab or container. |
 | `search(query)` | The rows matching a query across the library. |
 | `play(nodeId)` | Starts playback; the host decides audiobook versus read-aloud. |
@@ -109,9 +109,12 @@ and must be non-empty, so a blank label never reaches the head unit.
 
 On Android, `emptyRootTitle` and `emptyRootSubtitle` are joined with a newline
 into the error message Android Auto shows full screen when `rootTabs()` returns
-nothing. If the subtitle sends the driver to the phone, it must say to do so only
-when it is safe (Android Auto quality guideline VI-1), for example "When it's
-safe, add books in the app on your phone."
+nothing. The error needs these strings: while the car engine has not answered yet
+(a cold start), an empty root lists nothing instead. It is never shown while a
+publication is open, so the open book stays playable from the car, and it clears
+when a publication opens. If the subtitle sends the driver to the phone, it must
+say to do so only when it is safe (Android Auto quality guideline VI-1), for
+example "When it's safe, add books in the app on your phone."
 
 ## What the host owns
 
