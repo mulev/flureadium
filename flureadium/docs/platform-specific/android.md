@@ -133,7 +133,7 @@ Browse and search content come from the host's registered `CarContentProvider` (
 
 - `onGetLibraryRoot`'s children are the provider's root tabs (for example Continue / Library / Search). Selecting a tab or container calls `children(nodeId)` for the next level.
 - `NodeBrowseTree` turns each `CarBrowseNode` into a `MediaItem`: containers are browsable, audiobook/read-aloud rows are playable, `artworkPath` becomes the artwork URI, and `progress` becomes the media3 completion-percentage extra the head unit shows as a progress bar.
-- With no root tabs, the root fails with `ERROR_SESSION_SETUP_REQUIRED`, and the media notification controller gets a `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` whose message is `emptyRootTitle`, a newline, then `emptyRootSubtitle` from the host's `CarContentStrings`. media3 turns these into a null root plus platform `STATE_ERROR`, so Android Auto shows a full-screen error with the host's copy. If the notification controller has not connected yet, the error waits until it does. Two cases list nothing instead of failing. One is no strings yet: the car engine has not answered, which is a cold start, not an empty library. The other is an open publication: a null root would cover a book the user can still resume, and the error would take away its play/pause. The error clears when the root returns tabs, on `refreshCarContent` once the host has tabs (even after Android Auto has disconnected), and when a publication opens. After the publication closes, the next root query reports it again.
+- With no root tabs, the root fails with `ERROR_SESSION_SETUP_REQUIRED`, and the media notification controller gets a `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` whose message is `emptyRootTitle`, a newline, then `emptyRootSubtitle` from the host's `CarContentStrings`. media3 turns these into a null root plus platform `STATE_ERROR`, so Android Auto shows a full-screen error with the host's copy. If the notification controller has not connected yet, the error waits until it does. Two cases list nothing instead of failing. One is no strings yet: the car engine has not answered, which is a cold start, not an empty library. The other is an open publication: a null root would cover a book the user can still resume, and the error would take away its play/pause. The error clears when the root returns tabs, on `refreshCarContent` once the host has tabs (even after Android Auto has disconnected), and when a publication opens. Closing the publication re-notifies the root, so Android Auto queries it again and an empty library shows its message again.
 - Search is first-class on Android Auto: `onSearch`/`onGetSearchResult` run `search(query)` on the provider and return matching nodes, with no OS-version caveat.
 - A `siri`-kind node (the iOS Siri assistant marker) is dropped from the Android tree. Android Auto has no browse-row voice affordance (voice input there is Google Assistant), so rendering it would leave a dead row.
 - Selecting a playable row forwards it to the provider (`play(nodeId)`). Picking a chapter of the currently open audiobook still seeks the loaded timeline via `AudiobookBrowseTree`, driving the same navigator the in-app controls use.
@@ -514,9 +514,20 @@ matches what a re-query returns: an empty root counts as zero, and `siri`
 markers (which have no Android Auto row) are not counted. Android Auto then re-queries only
 the parents it is actually browsing and repaints them.
 
+`onSubscribe` accepts every subscription itself. media3's default looks the parent
+up through `onGetItem`, which this tree does not serve, and media3 forgets a
+subscription that fails, so its `notifyChildrenChanged` would then reach no one.
+The tests prove the notification arrives at a real media3 browser on the
+persistent session (`PluginMediaServiceRefreshTest.kt`,
+`PluginMediaServiceEmptyRootTest.kt`).
+
 `refreshBrowse()` also clears the empty-library error once the host has root tabs
 again. It checks the tabs itself, so the error clears even when nothing is
 subscribed because Android Auto has already disconnected.
+
+Closing a publication (`Binder.closeSession`) runs the same refresh. The root
+lists nothing while a book is open and reports an empty library only once it is
+closed, and a head unit does not re-query on its own.
 
 The refresh is safe to fire at any time: a nudge queued just as the service is
 destroyed is dropped by an instance-identity check, and a nudge with no car surface

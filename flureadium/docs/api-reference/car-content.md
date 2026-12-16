@@ -114,7 +114,8 @@ into the error message Android Auto shows full screen when `rootTabs()` returns
 nothing. The error needs these strings: while the car engine has not answered yet
 (a cold start), an empty root lists nothing instead. It is never shown while a
 publication is open, so the open book stays playable from the car, and it clears
-when a publication opens. If the subtitle sends the driver to the phone, it must
+when a publication opens. Closing that publication re-notifies the root, so an
+empty library shows its message again. If the subtitle sends the driver to the phone, it must
 say to do so only when it is safe (Android Auto quality guideline VI-1), for
 example "When it's safe, add books in the app on your phone."
 
