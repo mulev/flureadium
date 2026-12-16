@@ -38,7 +38,7 @@ cd flureadium/example
 flutter run --dart-define=CAR_STUB_EMPTY=true
 ```
 
-With this define the car stub (`lib/car_stub.dart`) returns no root tabs. Android Auto (the Desktop Head Unit or the Media Controller Test app) then shows its full-screen error with the stub's copy, and CarPlay shows its status-only root.
+With this define the car stub (`lib/car_stub.dart`) returns no root tabs. The Desktop Head Unit then shows Android Auto's full-screen error with the stub's copy. The Media Controller Test app shows the failed root and `STATE_ERROR` with that message. CarPlay shows its status-only root.
 
 ## Running Integration Tests
 

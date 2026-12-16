@@ -521,9 +521,12 @@ The tests prove the notification arrives at a real media3 browser on the
 persistent session (`PluginMediaServiceRefreshTest.kt`,
 `PluginMediaServiceEmptyRootTest.kt`).
 
-`refreshBrowse()` also clears the empty-library error once the host has root tabs
-again. It checks the tabs itself, so the error clears even when nothing is
-subscribed because Android Auto has already disconnected.
+While the empty-library error is set, `refreshBrowse()` also clears it once the
+host has root tabs again. It checks the tabs itself, so the error clears even when
+nothing is subscribed because Android Auto has already disconnected. With no error
+set it skips that check, so a refresh with no car subscribed does not call the
+host's source. A host whose source starts its car engine on the first call keeps
+that engine asleep on a phone that never meets a head unit.
 
 Closing a publication (`Binder.closeSession`) runs the same refresh. The root
 lists nothing while a book is open and reports an empty library only once it is

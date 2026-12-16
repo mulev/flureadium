@@ -55,7 +55,9 @@ changes. When the provider has no strings, the host's fallback strings stand in.
 Otherwise the retained root-tab lists repaint in place and pushed detail lists
 re-fetch on the next navigation. On Android it re-notifies each subscribed
 browse parent (`notifyChildrenChanged`), so Android Auto re-queries and repaints
-those rows.
+those rows. With no car subscribed it does not call your provider, unless Android
+Auto's empty-library error is still set; then it asks for `rootTabs()` to clear
+that error once tabs are back.
 
 ## `CarContentProvider`
 
