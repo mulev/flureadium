@@ -52,7 +52,8 @@ import kotlin.test.assertTrue
  * and opening a publication clear it, and it is never set while a publication
  * is open, so the open book stays resumable. Closing the book re-notifies the
  * subscribed root, so an empty library shows its message again; switching books
- * does not, because a book stays open.
+ * does not, because a book stays open. With no error set and no car subscribed,
+ * neither a refresh nor a close calls the host's source.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -284,6 +285,24 @@ internal class PluginMediaServiceEmptyRootTest {
         idle()
 
         assertEquals(emptyList(), childrenChanged)
+    }
+
+    @Test
+    fun refreshBrowse_withNoErrorAndNoSubscribers_neverCallsSource() {
+        service.refreshBrowse()
+        idle()
+
+        assertEquals(0, source.rootTabsCalls)
+    }
+
+    @Test
+    fun closeSession_withNoErrorAndNoSubscribers_neverCallsSource() {
+        val binder = binder()
+        binder.openSession(navigator())
+        binder.closeSession()
+        idle()
+
+        assertEquals(0, source.rootTabsCalls)
     }
 
     @Test

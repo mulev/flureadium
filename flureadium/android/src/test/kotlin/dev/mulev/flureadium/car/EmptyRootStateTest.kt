@@ -48,6 +48,9 @@ internal class EmptyRootStateTest {
         assertEquals(message, captor.value.message)
     }
 
+    private fun verifyNotCleared() =
+        verify(session, never()).setPlaybackException(any<MediaSession.ControllerInfo>(), isNull())
+
     private fun sourceWithTabs(tabs: List<CarTab>): CarContentSource =
         mock(CarContentSource::class.java).also {
             `when`(it.rootTabs()).thenReturn(Futures.immediateFuture(tabs))
@@ -116,24 +119,39 @@ internal class EmptyRootStateTest {
     }
 
     @Test
+    fun clearWhenTabs_withNoErrorOrAfterClear_neverCallsSource() {
+        val source = sourceWithTabs(listOf(CarTab("library", "Library", null)))
+
+        state.clearWhenTabs(session, source) { true }
+        state.report(session, message)
+        state.clear(session)
+        state.clearWhenTabs(session, source) { true }
+
+        verify(source, never()).rootTabs()
+    }
+
+    @Test
     fun clearWhenTabs_withTabs_clears() {
+        state.report(session, message)
         state.clearWhenTabs(session, sourceWithTabs(listOf(CarTab("library", "Library", null)))) { true }
 
         verify(session).setPlaybackException(eq(notification), isNull())
     }
 
     @Test
-    fun clearWhenTabs_withNoTabs_setsNothing() {
+    fun clearWhenTabs_withNoTabs_keepsError() {
+        state.report(session, message)
         state.clearWhenTabs(session, sourceWithTabs(emptyList())) { true }
 
-        verifyNothingSet()
+        verifyNotCleared()
     }
 
     @Test
-    fun clearWhenTabs_onInactiveSession_setsNothing() {
+    fun clearWhenTabs_onInactiveSession_keepsError() {
+        state.report(session, message)
         state.clearWhenTabs(session, sourceWithTabs(listOf(CarTab("library", "Library", null)))) { false }
 
-        verifyNothingSet()
+        verifyNotCleared()
     }
 
     @Test

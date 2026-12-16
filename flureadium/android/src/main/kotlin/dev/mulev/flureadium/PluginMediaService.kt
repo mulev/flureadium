@@ -290,9 +290,11 @@ class PluginMediaService : MediaLibraryService() {
      * because the browse
      * [dev.mulev.flureadium.car.CarContentSource] is method-channel-backed and
      * the [MediaLibrarySession] must be touched on its application thread, while
-     * the route can arrive on any thread. It also clears the empty-library error
-     * once the host has tabs again, even when nothing is subscribed because
-     * Android Auto has disconnected. No-op until the persistent session exists.
+     * the route can arrive on any thread. While the empty-library error is set,
+     * it also clears it once the host has tabs again, even when nothing is
+     * subscribed because Android Auto has disconnected. With no error set and
+     * nothing subscribed it never calls the host's source. No-op until the
+     * persistent session exists.
      */
     fun refreshBrowse() {
         if (!::librarySession.isInitialized) return
@@ -301,9 +303,9 @@ class PluginMediaService : MediaLibraryService() {
             // must not touch a released session (instance is cleared on destroy).
             if (instance === this@PluginMediaService) {
                 val isActive = { instance === this@PluginMediaService }
-                // ponytail: with the root subscribed, rootTabs() is fetched twice per refresh
-                // (here and in notifySubscribedParents -> rootChildren); share one fetch if
-                // that extra channel round trip ever shows up.
+                // ponytail: while the error is set and the root subscribed, rootTabs() is fetched
+                // twice per refresh (here and in notifySubscribedParents -> rootChildren); share
+                // one fetch if that extra channel round trip ever shows up.
                 FlureadiumCarEngine.source?.let { emptyRootState.clearWhenTabs(librarySession, it, isActive) }
                 libraryCallback.notifySubscribedParents(librarySession, isActive)
             }

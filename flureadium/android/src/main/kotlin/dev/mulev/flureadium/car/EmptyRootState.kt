@@ -29,11 +29,15 @@ class EmptyRootState {
     /** The error waiting for the notification controller to connect. */
     private var pending: PlaybackException? = null
 
+    /** True from [report] until [clear]: an error is pending or applied. */
+    private var isSet = false
+
     /**
      * Reports the empty library with [message]. Holds it as pending when no
      * notification controller is connected yet.
      */
     fun report(session: MediaSession, message: String) {
+        isSet = true
         val exception = PlaybackException(message, null, PlaybackException.ERROR_CODE_SETUP_REQUIRED)
         val controller = session.mediaNotificationControllerInfo
         if (controller == null) {
@@ -55,6 +59,7 @@ class EmptyRootState {
 
     /** Drops a pending or reported error; media3 makes the reset a no-op when none is set. */
     fun clear(session: MediaSession) {
+        isSet = false
         pending = null
         session.mediaNotificationControllerInfo?.let { session.setPlaybackException(it, null) }
     }
@@ -62,10 +67,13 @@ class EmptyRootState {
     /**
      * Clears the error once [source] has root tabs again. Runs on every refresh,
      * so it also clears after Android Auto disconnects and nothing is subscribed.
+     * Asks [source] nothing while no error is set: a host's lazy source starts its
+     * car engine on the first call, and a phone with no car must not wake it.
      * [isActive] is re-checked when the tabs resolve, so a released session is
      * never touched.
      */
     fun clearWhenTabs(session: MediaSession, source: CarContentSource, isActive: () -> Boolean) {
+        if (!isSet) return
         Futures.addCallback(
             source.rootTabs(),
             object : FutureCallback<List<CarTab>> {
