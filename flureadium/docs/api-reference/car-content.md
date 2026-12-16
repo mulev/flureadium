@@ -48,13 +48,14 @@ Call it on every browsable-set mutation: a book added, deleted, categorized,
 completed, or renamed. It is fire-and-forget and a no-op when no car surface is
 connected, so it is safe to call unconditionally; coalesce bursts on the host
 side so a bulk import collapses to one refresh. On iOS it asks for `rootTabs()`
-again. If the tab set changed (an id, a title or an icon: the first book arrives
-while the empty root is showing, the library empties, or the tab labels follow a
-new locale), the root is rebuilt. An empty tab list that comes with no strings
-means the host is not answering, so the current root stays. Otherwise the
-retained root-tab lists repaint in place and pushed detail lists re-fetch on the
-next navigation. On Android it re-notifies each subscribed browse parent
-(`notifyChildrenChanged`), so Android Auto re-queries and repaints those rows.
+and the car strings again. If the tab set (an id, a title or an icon) or the
+strings changed, the root is rebuilt: the first book arrives while the empty root
+is showing, the library empties, the provider is unregistered, or the app locale
+changes. When the provider has no strings, the host's fallback strings stand in.
+Otherwise the retained root-tab lists repaint in place and pushed detail lists
+re-fetch on the next navigation. On Android it re-notifies each subscribed
+browse parent (`notifyChildrenChanged`), so Android Auto re-queries and repaints
+those rows.
 
 ## `CarContentProvider`
 
