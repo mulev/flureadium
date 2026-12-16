@@ -36,8 +36,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
     renderer.installNowPlayingButtons(isAudiobook: true)
 
     // Re-asks for the browse tree when the app reports a library mutation.
-    // `queue: .main` because CarPlay templates are main-thread only and the
-    // plugin posts from whatever queue the channel call arrived on.
+    // `queue: .main` because CarPlay templates are main-thread only.
     refreshObserver = NotificationCenter.default.addObserver(
       forName: .flureadiumCarContentShouldRefresh,
       object: nil,
