@@ -157,6 +157,9 @@ final class CarTemplateRendererRefreshTests: XCTestCase {
       ["Library"])
     XCTAssertEqual(tab?.emptyViewTitleVariants, ["Fallback empty"])
     XCTAssertEqual(tab?.emptyViewSubtitleVariants, ["Fallback subtitle"])
+
+    renderer.refresh()  // same tabs, still no provider strings
+    XCTAssertEqual(roots.count, 3, "the fallback stands in for nil strings, so nothing changed")
   }
 
   func testRefreshRebuildsRootWhenTabTitleChanges() {

@@ -64,10 +64,7 @@ public final class CarTemplateRenderer {
   /// answers, even on a cold connect with no provider registered yet.
   public func presentRoot() {
     setRoot(Self.emptyRoot(strings: fallbackStrings))
-    bridge.strings { strings in
-      let resolved = strings ?? self.fallbackStrings
-      self.bridge.rootTabs { tabs in self.applyRoot(tabs: tabs, strings: resolved) }
-    }
+    reload()
   }
 
   /// Rebuilds the root when the root tab set or the strings changed, else
@@ -75,6 +72,13 @@ public final class CarTemplateRenderer {
   /// thread only.
   public func refresh() {
     guard tabTemplates != nil else { return }
+    reload()
+  }
+
+  /// Fetches the strings, then the root tabs, and applies the root when either
+  /// differs from what the current root was built with — always on the first
+  /// answer, since nothing is applied yet. Otherwise repaints each tab in place.
+  private func reload() {
     bridge.strings { strings in
       let resolved = strings ?? self.fallbackStrings
       self.bridge.rootTabs { tabs in
