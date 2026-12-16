@@ -164,6 +164,25 @@ final class CarTemplateRendererTests: XCTestCase {
     XCTAssertEqual((list?.sections.first?.items.first as? CPListItem)?.text, "Book 1")
   }
 
+  func testPushedEmptyListShowsLiveStringsOnceApplied() {
+    let bridge = StubCarPlayContentBridge()
+    bridge.stubStrings = carStrings(title: "Live empty", subtitle: "Live subtitle")
+    bridge.tabs = [CarTab(id: "library", title: "Library")]
+    var pushed: CPTemplate?
+    let renderer = makeCarRenderer(
+      bridge: bridge,
+      fallback: carStrings(title: "Fallback empty", subtitle: "Fallback subtitle"),
+      push: { pushed = $0 })
+
+    renderer.presentRoot()
+    renderer.pushChildren(of: "genre:empty")  // no children → the empty view shows
+
+    let list = pushed as? CPListTemplate
+    XCTAssertTrue(list?.sections.isEmpty ?? false)
+    XCTAssertEqual(list?.emptyViewTitleVariants, ["Live empty"])
+    XCTAssertEqual(list?.emptyViewSubtitleVariants, ["Live subtitle"])
+  }
+
   func testSelectingPlayableRowForwardsToBridge() {
     let bridge = StubCarPlayContentBridge()
     bridge.stubStrings = carStrings()

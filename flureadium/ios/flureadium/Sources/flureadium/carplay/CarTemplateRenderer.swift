@@ -99,7 +99,7 @@ public final class CarTemplateRenderer {
   /// Pushes the children of [nodeId] as a list, populated asynchronously.
   public func pushChildren(of nodeId: String) {
     let template = CPListTemplate(title: "", sections: [])
-    Self.applyEmptyView(to: template, strings: fallbackStrings)
+    Self.applyEmptyView(to: template, strings: appliedStrings ?? fallbackStrings)
     push(template)
     bridge.children(of: nodeId) { nodes in
       template.updateSections(self.sections(for: nodes))
