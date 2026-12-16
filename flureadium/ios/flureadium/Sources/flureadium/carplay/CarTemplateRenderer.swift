@@ -26,6 +26,8 @@ public final class CarTemplateRenderer {
   private let isKeyboardAvailable: () -> Bool
   /// Nil until `presentRoot()` has had its first answer.
   private var tabTemplates: [(tab: CarTab, template: CPListTemplate)]?
+  /// The strings the current root was built with.
+  private var appliedStrings: CarContentStrings?
 
   public convenience init(
     interfaceController: CPInterfaceController,
@@ -68,23 +70,23 @@ public final class CarTemplateRenderer {
     }
   }
 
-  /// Rebuilds the root when the root tab set changed, else repaints each tab in
-  /// place. No-op until `presentRoot()` has answered. Main thread only.
+  /// Rebuilds the root when the root tab set or the strings changed, else
+  /// repaints each tab in place. No-op until `presentRoot()` has answered. Main
+  /// thread only.
   public func refresh() {
     guard tabTemplates != nil else { return }
-    bridge.rootTabs { tabs in
-      let current = self.tabTemplates ?? []
-      guard tabs == current.map({ $0.tab }) else {
-        self.bridge.strings { strings in
-          // No tabs and no strings: the host is not answering, so keep the root.
-          if tabs.isEmpty && strings == nil { return }
-          self.applyRoot(tabs: tabs, strings: strings ?? self.fallbackStrings)
+    bridge.strings { strings in
+      let resolved = strings ?? self.fallbackStrings
+      self.bridge.rootTabs { tabs in
+        let current = self.tabTemplates ?? []
+        guard tabs == current.map({ $0.tab }), resolved == self.appliedStrings else {
+          self.applyRoot(tabs: tabs, strings: resolved)
+          return
         }
-        return
-      }
-      for (tab, template) in current {
-        self.bridge.children(of: tab.id) { nodes in
-          self.updateTabSections(nodes, for: tab, into: template)
+        for (tab, template) in current {
+          self.bridge.children(of: tab.id) { nodes in
+            self.updateTabSections(nodes, for: tab, into: template)
+          }
         }
       }
     }
@@ -118,6 +120,7 @@ public final class CarTemplateRenderer {
   private func applyRoot(tabs: [CarTab], strings: CarContentStrings) {
     let built = tabs.map { (tab: $0, template: listTemplate(for: $0, strings: strings)) }
     tabTemplates = built
+    appliedStrings = strings
     if built.isEmpty {
       setRoot(Self.emptyRoot(strings: strings))
     } else {

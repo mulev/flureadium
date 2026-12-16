@@ -4,8 +4,8 @@ import XCTest
 @testable import flureadium
 
 /// Pins `CarTemplateRenderer.refresh()`: an in-place repaint while the root tab
-/// set is unchanged, and a rebuilt root when it changes — including the live
-/// switch between the empty root and the tab bar.
+/// set and the car strings are unchanged, and a rebuilt root when either changes
+/// — including the live switch between the empty root and the tab bar.
 @available(iOS 14.0, *)
 final class CarTemplateRendererRefreshTests: XCTestCase {
 
@@ -135,23 +135,28 @@ final class CarTemplateRendererRefreshTests: XCTestCase {
 
   func testRefreshRebuildsRootWhenTabIdsChange() {
     let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = carStrings()
+    bridge.stubStrings = nil  // provider registered no strings: both roots use the fallback
     bridge.tabs = [
       CarTab(id: "library", title: "Library"),
       CarTab(id: "search", title: "Search"),
     ]
     var roots: [CPTemplate] = []
     let renderer = makeCarRenderer(
-      bridge: bridge, fallback: carStrings(), setRoot: { roots.append($0) })
+      bridge: bridge,
+      fallback: carStrings(title: "Fallback empty", subtitle: "Fallback subtitle"),
+      setRoot: { roots.append($0) })
 
     renderer.presentRoot()
     bridge.tabs = [CarTab(id: "library", title: "Library")]  // Search tab removed
     renderer.refresh()
 
+    let tab = (roots.last as? CPTabBarTemplate)?.templates.first as? CPListTemplate
     XCTAssertEqual(roots.count, 3)
     XCTAssertEqual(
       (roots.last as? CPTabBarTemplate)?.templates.compactMap { ($0 as? CPListTemplate)?.tabTitle },
       ["Library"])
+    XCTAssertEqual(tab?.emptyViewTitleVariants, ["Fallback empty"])
+    XCTAssertEqual(tab?.emptyViewSubtitleVariants, ["Fallback subtitle"])
   }
 
   func testRefreshRebuildsRootWhenTabTitleChanges() {
@@ -173,26 +178,7 @@ final class CarTemplateRendererRefreshTests: XCTestCase {
       ["Bibliotek"])
   }
 
-  func testRefreshKeepsTabBarWhenProviderAnswersNoTabsAndNoStrings() {
-    let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = carStrings()
-    bridge.tabs = [CarTab(id: "library", title: "Library")]
-    var roots: [CPTemplate] = []
-    let renderer = makeCarRenderer(
-      bridge: bridge, fallback: carStrings(), setRoot: { roots.append($0) })
-
-    renderer.presentRoot()
-    // The channel call failed: the bridge answers [] tabs and nil strings.
-    bridge.tabs = []
-    bridge.stubStrings = nil
-    renderer.refresh()
-
-    XCTAssertEqual(roots.count, 2, "a host that is not answering keeps the working tab bar")
-    XCTAssertTrue(roots.last is CPTabBarTemplate)
-    XCTAssertEqual(bridge.requestedChildren, ["library"], "nothing is repainted")
-  }
-
-  func testRefreshRebuildUsesFallbackStringsWhenProviderHasNone() {
+  func testRefreshAfterUnregisterShowsEmptyRootFromFallbackStrings() {
     let bridge = StubCarPlayContentBridge()
     bridge.stubStrings = carStrings()
     bridge.tabs = [CarTab(id: "library", title: "Library")]
@@ -203,13 +189,55 @@ final class CarTemplateRendererRefreshTests: XCTestCase {
       setRoot: { roots.append($0) })
 
     renderer.presentRoot()
-    bridge.tabs = [CarTab(id: "search", title: "Search")]
-    bridge.stubStrings = nil  // provider registered no strings
+    // unregisterCarContentProvider(): the transport answers [] tabs and nil strings.
+    bridge.tabs = []
+    bridge.stubStrings = nil
+    renderer.refresh()
+
+    let list = roots.last as? CPListTemplate
+    XCTAssertEqual(roots.count, 3, "the dead tab bar is replaced")
+    XCTAssertTrue(list?.sections.isEmpty ?? false)
+    XCTAssertEqual(list?.emptyViewTitleVariants, ["Fallback empty"])
+    XCTAssertEqual(list?.emptyViewSubtitleVariants, ["Fallback subtitle"])
+  }
+
+  func testRefreshReplacesFallbackEmptyRootWithLiveStrings() {
+    let bridge = StubCarPlayContentBridge()
+    bridge.stubStrings = nil  // cold launch from the car: no provider registered yet
+    bridge.tabs = []
+    var roots: [CPTemplate] = []
+    let renderer = makeCarRenderer(
+      bridge: bridge,
+      fallback: carStrings(title: "Fallback empty", subtitle: "Fallback subtitle"),
+      setRoot: { roots.append($0) })
+
+    renderer.presentRoot()
+    // The provider registers; the library is still empty.
+    bridge.stubStrings = carStrings(title: "Live empty", subtitle: "Live subtitle")
+    renderer.refresh()
+
+    let list = roots.last as? CPListTemplate
+    XCTAssertEqual(roots.count, 3, "live strings rebuild the empty root")
+    XCTAssertEqual(list?.emptyViewTitleVariants, ["Live empty"])
+    XCTAssertEqual(list?.emptyViewSubtitleVariants, ["Live subtitle"])
+  }
+
+  func testRefreshRebuildsRootWhenStringsChange() {
+    let bridge = StubCarPlayContentBridge()
+    bridge.stubStrings = carStrings()
+    bridge.tabs = [CarTab(id: "library", title: "Library")]
+    var roots: [CPTemplate] = []
+    let renderer = makeCarRenderer(
+      bridge: bridge, fallback: carStrings(), setRoot: { roots.append($0) })
+
+    renderer.presentRoot()
+    // Same tabs, new locale: only the status copy changed.
+    bridge.stubStrings = carStrings(title: "Inget att spela", subtitle: "Lägg till böcker")
     renderer.refresh()
 
     let tab = (roots.last as? CPTabBarTemplate)?.templates.first as? CPListTemplate
-    XCTAssertEqual(roots.count, 3)
-    XCTAssertEqual(tab?.emptyViewTitleVariants, ["Fallback empty"])
-    XCTAssertEqual(tab?.emptyViewSubtitleVariants, ["Fallback subtitle"])
+    XCTAssertEqual(roots.count, 3, "changed strings rebuild the root")
+    XCTAssertEqual(tab?.emptyViewTitleVariants, ["Inget att spela"])
+    XCTAssertEqual(tab?.emptyViewSubtitleVariants, ["Lägg till böcker"])
   }
 }
