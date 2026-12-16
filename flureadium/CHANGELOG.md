@@ -1,3 +1,120 @@
+## 0.19.7
+
+### Bug Fixes
+
+- **Android Auto shows the host's empty-library message as a full-screen error.**
+  When the host's `CarContentProvider` returned no root tabs, the browse root got a
+  single status row carrying `emptyRootTitle` and `emptyRootSubtitle`. The row could
+  not be selected, and Android Auto does not read it as an error, so the head unit
+  showed a list with nothing to play and no reason why. Android's pattern for "no
+  content" is a null root plus `STATE_ERROR` with the app's message, which the head
+  unit draws full screen.
+
+  The empty root now fails with `ERROR_SESSION_SETUP_REQUIRED`, and `EmptyRootState`
+  sets a `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` whose message is
+  `emptyRootTitle`, a newline, then `emptyRootSubtitle`. The error goes on the media
+  notification controller, because that is the only controller media3 copies to the
+  platform session. If that controller has not connected yet, the error waits until
+  it does. Two cases list nothing instead of failing. One is an empty tab list with
+  no strings: the car engine has not answered yet, which is a cold start, not an
+  empty library. The other is an open publication, where the error would cover a book
+  the user can still resume and take away its play and pause buttons.
+
+  The error clears when the root returns tabs, when `refreshCarContent()` finds tabs
+  again (even after Android Auto has disconnected and nothing is subscribed), and
+  when a publication opens. Closing a book re-notifies the root, so an empty library
+  shows its message again. Switching to another book does not. The refresh checks the
+  tabs only while the error is set, so a refresh with no car subscribed still never
+  calls the host's provider, and a provider that starts its car engine on the first
+  call keeps it asleep. Hosts change nothing: the same `CarContentStrings` supply the
+  message.
+
+- **`refreshCarContent()` now reaches Android Auto.** Since 0.16.0 the refresh
+  re-notified every subscribed browse parent, but no real browser ever stayed
+  subscribed. `PluginLibrarySessionCallback.onSubscribe` recorded the subscription
+  and then returned media3's default answer, which looks the parent up through
+  `onGetItem`. This callback does not implement `onGetItem`, so media3 rejected every
+  subscription and dropped it, and `notifyChildrenChanged` reached no one. A
+  connected Android Auto or media3 browser never heard that the library changed,
+  although the 0.16.0 entry describes the refresh as working. `onSubscribe` now
+  accepts the subscription itself.
+
+- **CarPlay rebuilds the root when the tabs or the car strings change.**
+  `CarTemplateRenderer.refresh()` re-fetched the retained tab lists but never rebuilt
+  the root. A session that connected with an empty library kept the status-only root
+  after the first book arrived, and one that connected with books kept its tab bar
+  after the library emptied. A renamed tab or a new app locale kept the old labels.
+  Each lasted until the head unit reconnected.
+
+  `refresh()` now asks for the root tabs and the car strings again, and rebuilds the
+  root when the tab set (an id, a title or an icon) or the strings changed. That
+  covers the switch between the empty root and the tab bar, a locale change, an
+  unregistered provider, and a provider that registers after a cold launch from the
+  car, whose live strings now replace the fallback copy. When the provider has no
+  strings, the host's fallback strings stand in. A rebuild replaces the navigation
+  stack. When nothing changed, the tabs repaint in place as before.
+
+- **Pushed CarPlay lists show the same empty-list copy as the root.** `pushChildren`
+  built a pushed list's empty view from the fallback strings, so an empty child list
+  could show different text from the root. It now uses the strings the root was
+  built with.
+
+### Refactoring
+
+- Removed `NodeBrowseTree.statusItem`, the internal Kotlin builder for the old
+  Android status row. Nothing calls it any more, and it was never part of the Dart
+  API.
+
+### Example App
+
+- `CarPlaySceneDelegate` calls `CarTemplateRenderer.refresh()` when it receives
+  `.flureadiumCarContentShouldRefresh`, so the example's CarPlay scene follows
+  `refreshCarContent()` the way a host's scene should.
+- `flutter run --dart-define=CAR_STUB_EMPTY=true` makes the example's car stub
+  return no root tabs, so you can see Android Auto's full-screen error and CarPlay's
+  status-only root. See `example/README.md`.
+
+### Documentation
+
+- `docs/platform-specific/android.md`, `docs/platform-specific/ios.md`,
+  `docs/api-reference/car-content.md` and `docs/architecture/car-bridge-decision.md`
+  describe the empty-library error, when it clears, why `onSubscribe` does not call
+  media3's default, and when a CarPlay refresh rebuilds the root.
+  `docs/05-testing/integration-tests.md` and `docs/05-testing/ios-unit-tests.md` list
+  the new test classes.
+
+### Testing
+
+- `PluginMediaServiceEmptyRootTest` (new) runs the empty root through the real
+  service session with a media3 browser and a notification controller. It covers the
+  error and its message, the wait for the notification controller, the clear on
+  refresh (also after Android Auto disconnects) and on open, the re-notify on close
+  and its absence on a book switch, and a paused open book that keeps play and pause.
+  It also checks that a refresh or a close with no error set never calls the source,
+  and that nothing is touched after the service is destroyed.
+- `EmptyRootStateTest` (new) covers every branch of `EmptyRootState`: reporting with
+  and without the notification controller, the pending error on connect, `clear`,
+  and `clearWhenTabs` with tabs, with no tabs, on a released session, after a failed
+  fetch, and with no error set.
+- `PluginMediaServiceRefreshTest` checks that `refreshBrowse()` reaches a real
+  media3 browser subscribed on the persistent session. That test fails without the
+  `onSubscribe` fix, and it replaces a mock-session test that could not see the bug.
+- `PluginLibrarySessionCallbackTest` covers the failed root and its message, the
+  empty list when there are no strings, and the clear when tabs return.
+  `PluginLibrarySessionCallbackSubscriptionTest` covers the root re-notify while the
+  library is empty and after tabs arrive, and a refresh on a released session that
+  neither reports nor clears. `PluginLibrarySessionCallbackFailureTest` only passes
+  the new constructor argument. `NodeBrowseTreeTest` drops the two `statusItem`
+  cases.
+- `CarTemplateRendererRefreshTests` (new) holds the `refresh()` tests: three moved
+  from `CarTemplateRendererTests`, plus root rebuilds from empty to tabs and back, on
+  changed tab ids, a renamed tab, changed strings and an unregistered provider, live
+  strings replacing the fallback, and no rebuild when the provider has no strings and
+  the tabs are unchanged. `CarTemplateRendererTests` adds the pushed-list empty view
+  case.
+- The example's `car_transport_test.dart` round-trips the stub in empty-library mode
+  over the real car channel: no tabs, then the host's strings.
+
 ## 0.19.6
 
 ### Bug Fixes
