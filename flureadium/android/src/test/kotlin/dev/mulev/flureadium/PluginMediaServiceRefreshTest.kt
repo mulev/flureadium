@@ -3,10 +3,8 @@ package dev.mulev.flureadium
 import android.os.Build
 import android.os.Looper
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaLibraryService.LibraryParams
-import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -16,7 +14,6 @@ import dev.mulev.flureadium.car.CarContentStrings
 import dev.mulev.flureadium.car.CarNodeKind
 import dev.mulev.flureadium.car.CarTab
 import dev.mulev.flureadium.car.FlureadiumCarEngine
-import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
@@ -49,7 +46,7 @@ import kotlin.test.assertTrue
 internal class PluginMediaServiceRefreshTest {
 
     private class CountingCarContentSource(
-        private val childrenByParent: Map<String, List<CarBrowseNode>> = emptyMap(),
+        private val childrenByParent: Map<String, List<CarBrowseNode>>,
     ) : CarContentSource {
         val childrenCalls = mutableListOf<String>()
 
@@ -132,26 +129,25 @@ internal class PluginMediaServiceRefreshTest {
     }
 
     @Test
-    fun subscribe_onRealSession_isAccepted() {
-        FlureadiumCarEngine.source = CountingCarContentSource()
-        val browser = browser(service())
-
-        val result = browser.subscribe(NodeBrowseTree.ROOT_ID, null).await()
-
-        assertEquals(LibraryResult.RESULT_SUCCESS, result.resultCode)
-    }
-
-    @Test
     fun refreshBrowse_onRealSession_notifiesSubscribedBrowser() {
-        FlureadiumCarEngine.source = CountingCarContentSource()
+        val source = CountingCarContentSource(
+            childrenByParent = mapOf(
+                "genre:sci-fi" to listOf(node("book:dune"), node("book:foundation")),
+            ),
+        )
+        FlureadiumCarEngine.source = source
         val service = service()
-        val browser = browser(service)
-        browser.subscribe(NodeBrowseTree.ROOT_ID, null).await()
+        browser(service).subscribe("genre:sci-fi", null).await()
 
         service.refreshBrowse()
+
+        // refreshBrowse marshals onto the main looper; nothing runs until it drains.
+        assertTrue(source.childrenCalls.isEmpty())
         idle()
 
-        assertEquals(listOf(NodeBrowseTree.ROOT_ID), childrenChanged)
+        // refreshBrowse -> callback.notifySubscribedParents -> source refetch -> browser notified.
+        assertEquals(listOf("genre:sci-fi"), source.childrenCalls)
+        assertEquals(listOf("genre:sci-fi"), childrenChanged)
     }
 
     @Test
@@ -163,35 +159,6 @@ internal class PluginMediaServiceRefreshTest {
         controller.destroy()
         controllerDestroyed = true
         assertNull(PluginMediaService.instance)
-    }
-
-    @Test
-    fun refreshBrowse_refetchesSubscribedParent_throughPersistentCallback() {
-        val source = CountingCarContentSource(
-            childrenByParent = mapOf(
-                "genre:sci-fi" to listOf(node("book:dune"), node("book:foundation")),
-            ),
-        )
-        FlureadiumCarEngine.source = source
-        val service = service()
-        // Record a subscription on the persistent session's real callback; the
-        // controller is a mock, so the resulting notifyChildrenChanged is a no-op
-        // on the real session, but the count refetch still runs.
-        service.libraryCallback.onSubscribe(
-            mock(MediaLibrarySession::class.java),
-            mock(MediaSession.ControllerInfo::class.java),
-            "genre:sci-fi",
-            null,
-        )
-
-        service.refreshBrowse()
-
-        // refreshBrowse marshals onto the main looper; nothing runs until it drains.
-        assertTrue(source.childrenCalls.isEmpty())
-        shadowOf(Looper.getMainLooper()).idle()
-
-        // refreshBrowse -> callback.notifySubscribedParents -> source refetch per parent.
-        assertEquals(listOf("genre:sci-fi"), source.childrenCalls)
     }
 
     @Test

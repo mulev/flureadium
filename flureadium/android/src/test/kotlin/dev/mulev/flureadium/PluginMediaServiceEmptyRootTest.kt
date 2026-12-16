@@ -51,7 +51,8 @@ import kotlin.test.assertTrue
  * held until that controller connects, refresh (with or without subscribers)
  * and opening a publication clear it, and it is never set while a publication
  * is open, so the open book stays resumable. Closing the book re-notifies the
- * subscribed root, so an empty library shows its message again.
+ * subscribed root, so an empty library shows its message again; switching books
+ * does not, because a book stays open.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -268,6 +269,21 @@ internal class PluginMediaServiceEmptyRootTest {
         assertEquals(listOf(NodeBrowseTree.ROOT_ID), childrenChanged)
         assertErrorSet(notification)
         queryEmptyRoot(browser)
+    }
+
+    @Test
+    fun replaceSession_postsNoRootReNotify() {
+        val browser = browser()
+        val binder = binder()
+        browser.subscribe(NodeBrowseTree.ROOT_ID, null).await()
+        binder.openSession(navigator())
+        idle()
+
+        // A different navigator replaces the open book; the root cannot change.
+        binder.openSession(navigator())
+        idle()
+
+        assertEquals(emptyList(), childrenChanged)
     }
 
     @Test

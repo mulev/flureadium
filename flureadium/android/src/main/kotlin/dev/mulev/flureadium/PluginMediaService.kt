@@ -98,7 +98,7 @@ class PluginMediaService : MediaLibraryService() {
 
     private val emptyRootState = EmptyRootState()
 
-    internal val libraryCallback by lazy {
+    private val libraryCallback by lazy {
         PluginLibrarySessionCallback(
             sourceProvider = { FlureadiumCarEngine.source },
             publicationProvider = { binder.session.value?.publication },
@@ -156,15 +156,19 @@ class PluginMediaService : MediaLibraryService() {
 
         fun closeSession() {
             Log.d(TAG, "closeSession")
-            session.value?.let { session ->
-                // Swap the browse placeholder back in before tearing down the
-                // navigator, so the persistent session survives playback teardown.
-                librarySession.player = browsePlayer
-                session.navigator.close()
-                sessionMutable.value = null
-                // The root reports an empty library only without an open book, so subscribers must re-query.
-                refreshBrowse()
-            }
+            // The root reports an empty library only without an open book, so subscribers must re-query.
+            if (teardown()) refreshBrowse()
+        }
+
+        /** Closes the open navigator, if any; false when nothing was open. */
+        private fun teardown(): Boolean {
+            val open = session.value ?: return false
+            // Swap the browse placeholder back in before tearing down the
+            // navigator, so the persistent session survives playback teardown.
+            librarySession.player = browsePlayer
+            open.navigator.close()
+            sessionMutable.value = null
+            return true
         }
 
         fun <N> openSession(
@@ -178,7 +182,8 @@ class PluginMediaService : MediaLibraryService() {
                     Log.d(TAG, "openSession: reusing live session for the same navigator")
                     return
                 }
-                SessionAction.REPLACE -> closeSession()
+                // No refresh: the next book is swapped in before it would run, so the root cannot change.
+                SessionAction.REPLACE -> teardown()
                 SessionAction.FRESH -> {}
             }
 
