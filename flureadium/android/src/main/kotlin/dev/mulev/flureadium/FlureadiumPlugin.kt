@@ -39,7 +39,10 @@ class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         )
 
         // Setup publication channel
-        publicationMethodCallHandler = PublicationMethodCallHandler()
+        val applicationContext = flutterPluginBinding.applicationContext
+        publicationMethodCallHandler = PublicationMethodCallHandler(
+            refreshCarContent = { PluginMediaService.refreshCarSurface(applicationContext) },
+        )
         publicationChannel = MethodChannel(binaryMessenger, publicationChannelName)
         publicationChannel.setMethodCallHandler(publicationMethodCallHandler)
 

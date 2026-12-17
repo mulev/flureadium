@@ -19,17 +19,13 @@ import dev.mulev.flureadium.car.CarBrowseNode
 import dev.mulev.flureadium.car.CarContentSource
 import dev.mulev.flureadium.car.CarContentStrings
 import dev.mulev.flureadium.car.CarNodeKind
+import dev.mulev.flureadium.car.CarRootMemory
 import dev.mulev.flureadium.car.CarTab
 import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
-import org.mockito.ArgumentCaptor
-import org.mockito.ArgumentMatchers.any
-import org.mockito.ArgumentMatchers.eq
-import org.mockito.ArgumentMatchers.isNull
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -38,9 +34,11 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Metadata
 import org.readium.r2.shared.publication.Publication
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -96,7 +94,8 @@ internal class PluginLibrarySessionCallbackTest {
         offline = "This book needs a connection",
     )
 
-    private val message = "Nothing to play yet\nAdd books to see them here"
+    /** Android Auto shows two lines at most, so the message is the subtitle alone. */
+    private val message = "Add books to see them here"
 
     private fun node(id: String, title: String, kind: CarNodeKind = CarNodeKind.audiobook, playable: Boolean = true) =
         CarBrowseNode(
@@ -132,14 +131,14 @@ internal class PluginLibrarySessionCallbackTest {
     ) = PluginLibrarySessionCallback(
         sourceProvider = { source },
         publicationProvider = { publication },
-        emptyRootState = EmptyRootState(),
+        emptyRootState = EmptyRootState(idle, memory),
     )
 
-    private val notification = mock(MediaSession.ControllerInfo::class.java)
+    private val idle = IdleBrowsePlayer(Looper.getMainLooper())
+    private val memory = CarRootMemory(RuntimeEnvironment.getApplication())
     private val session = mock(MediaLibrarySession::class.java).also {
         // No publication open: the session still has its idle browse player.
-        `when`(it.player).thenReturn(IdleBrowsePlayer(Looper.getMainLooper()))
-        `when`(it.mediaNotificationControllerInfo).thenReturn(notification)
+        `when`(it.player).thenReturn(idle)
     }
     private val browser = mock(MediaSession.ControllerInfo::class.java)
 
@@ -191,6 +190,7 @@ internal class PluginLibrarySessionCallbackTest {
 
     @Test
     fun onGetChildren_ofRoot_returnsOneBrowsableItemPerTab_andClearsEmptyRootError() {
+        idle.setEmptyLibraryMessage(message)
         val source = StubCarContentSource(
             tabs = listOf(
                 CarTab("continue", "Continue", "play.circle"),
@@ -203,7 +203,8 @@ internal class PluginLibrarySessionCallbackTest {
         assertEquals(2, children.size)
         assertEquals("continue", children[0].mediaId)
         assertEquals(true, children[0].mediaMetadata.isBrowsable)
-        verify(session).setPlaybackException(eq(notification), isNull())
+        assertNull(idle.playerError)
+        assertNull(memory.startupMessage(), "tabs are remembered as content")
     }
 
     @Test
@@ -212,10 +213,9 @@ internal class PluginLibrarySessionCallbackTest {
 
         assertEquals(SessionError.ERROR_SESSION_SETUP_REQUIRED, result.resultCode)
         assertEquals(message, result.sessionError?.message)
-        val captor = ArgumentCaptor.forClass(PlaybackException::class.java)
-        verify(session).setPlaybackException(eq(notification), captor.capture())
-        assertEquals(PlaybackException.ERROR_CODE_SETUP_REQUIRED, captor.value.errorCode)
-        assertEquals(message, captor.value.message)
+        assertEquals(PlaybackException.ERROR_CODE_SETUP_REQUIRED, idle.playerError?.errorCode)
+        assertEquals(message, idle.playerError?.message)
+        assertEquals(message, memory.startupMessage(), "the empty root is remembered for the next start")
     }
 
     @Test
@@ -225,7 +225,7 @@ internal class PluginLibrarySessionCallbackTest {
 
         assertEquals(LibraryResult.RESULT_SUCCESS, result.resultCode)
         assertTrue(result.value!!.isEmpty())
-        verify(session, never()).setPlaybackException(any<MediaSession.ControllerInfo>(), any<PlaybackException>())
+        assertNull(idle.playerError)
     }
 
     @Test

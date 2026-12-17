@@ -2,11 +2,13 @@ package dev.mulev.flureadium
 
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import dev.mulev.flureadium.car.CarRootMemory
 import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.navigators.AudiobookNavigator
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +22,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -98,7 +101,10 @@ internal class PluginLibrarySessionCallbackFailureTest {
         PluginLibrarySessionCallback(
             sourceProvider = { null },
             publicationProvider = { null },
-            emptyRootState = EmptyRootState(),
+            emptyRootState = EmptyRootState(
+                IdleBrowsePlayer(Looper.getMainLooper()),
+                CarRootMemory(RuntimeEnvironment.getApplication()),
+            ),
         ).onCustomCommand(
             session,
             browser,

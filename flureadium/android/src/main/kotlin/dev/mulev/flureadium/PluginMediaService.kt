@@ -17,6 +17,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
@@ -43,6 +44,7 @@ import org.readium.navigator.media.common.Media3Adapter
 import org.readium.navigator.media.common.MediaNavigator
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Publication
+import dev.mulev.flureadium.car.CarRootMemory
 import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.FlureadiumCarEngine
 
@@ -96,7 +98,7 @@ class PluginMediaService : MediaLibraryService() {
         val publication: Publication?,
     )
 
-    private val emptyRootState = EmptyRootState()
+    private lateinit var emptyRootState: EmptyRootState
 
     private val libraryCallback by lazy {
         PluginLibrarySessionCallback(
@@ -123,6 +125,10 @@ class PluginMediaService : MediaLibraryService() {
         super.onCreate()
         instance = this
         browsePlayer = IdleBrowsePlayer(Looper.getMainLooper())
+        emptyRootState = EmptyRootState(browsePlayer, CarRootMemory(this))
+        // Before the session exists: Android Auto picks its first screen from the
+        // state it reads on connect, and the car engine answers seconds later.
+        emptyRootState.restore()
         librarySession = MediaLibrarySession.Builder(this, browsePlayer, libraryCallback)
             .setSessionActivity(createSessionActivityIntent())
             .setCustomLayout(libraryCallback.commandButtons)
@@ -195,9 +201,8 @@ class PluginMediaService : MediaLibraryService() {
             // new session, so the browse surface (onGetSession) is never replaced.
             librarySession.player = pluginForwardingPlayer
             // An open publication ends the empty state, and the root never reports
-            // it again while one is open (REUSE keeps it open, so it needs nothing),
-            // so the notification controller gets its play/pause back here.
-            emptyRootState.clear(librarySession)
+            // it again while one is open (REUSE keeps it open, so it needs nothing).
+            emptyRootState.clear()
 
             sessionMutable.value = Session(navigator, publication)
         }
@@ -306,7 +311,7 @@ class PluginMediaService : MediaLibraryService() {
                 // ponytail: while the error is set and the root subscribed, rootTabs() is fetched
                 // twice per refresh (here and in notifySubscribedParents -> rootChildren); share
                 // one fetch if that extra channel round trip ever shows up.
-                FlureadiumCarEngine.source?.let { emptyRootState.clearWhenTabs(librarySession, it, isActive) }
+                FlureadiumCarEngine.source?.let { emptyRootState.clearWhenTabs(it, isActive) }
                 libraryCallback.notifySubscribedParents(librarySession, isActive)
             }
         }
@@ -345,6 +350,16 @@ class PluginMediaService : MediaLibraryService() {
          */
         @Volatile
         internal var instance: PluginMediaService? = null
+
+        /**
+         * The `/main` `refreshCarContent` route: the host's library changed. The
+         * remembered car root outcome is stale from here on, and a running service
+         * re-notifies its subscribed browse parents.
+         */
+        internal fun refreshCarSurface(context: Context) {
+            CarRootMemory(context).markStale()
+            instance?.refreshBrowse()
+        }
 
         fun start(application: Application) {
             val intent = intent(application)

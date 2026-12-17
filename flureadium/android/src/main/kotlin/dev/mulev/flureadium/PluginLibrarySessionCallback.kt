@@ -120,7 +120,6 @@ class PluginLibrarySessionCallback(
 
     override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
         super.onPostConnect(session, controller)
-        emptyRootState.onControllerConnected(session, controller)
         if (commandButtons.isNotEmpty()) {
             /* Setting custom player command buttons to mediaLibrarySession for player notification. */
             /* Set media-button preferences, so that skip buttons are replaces with seek */
@@ -189,10 +188,12 @@ class PluginLibrarySessionCallback(
      * error. No tabs, the host's strings, and no publication open (the session
      * still has its [IdleBrowsePlayer]) mean the library is empty: the root fails
      * with ERROR_SESSION_SETUP_REQUIRED (media3 hands Android Auto a null root) and
-     * [EmptyRootState] reports the host's message, so the head unit shows its
-     * full-screen error. Otherwise no tabs lists nothing: null strings mean the car
-     * engine has not answered yet, and a null root over an open publication would
-     * cover a book the user can still resume.
+     * [EmptyRootState] reports the host's message, which Android Auto shows
+     * full-screen. The message is the subtitle alone: Android Auto draws it in at
+     * most two lines, and a title line would cut the instruction off. Otherwise no
+     * tabs lists nothing: null strings mean the car engine has not answered yet,
+     * and a null root over an open publication would cover a book the user can
+     * still resume.
      */
     private fun rootChildren(
         session: MediaLibrarySession,
@@ -204,7 +205,7 @@ class PluginLibrarySessionCallback(
             source.rootTabs(),
             { tabs ->
                 if (!tabs.isNullOrEmpty()) {
-                    if (isActive()) emptyRootState.clear(session)
+                    if (isActive()) emptyRootState.onTabs()
                     immediateItemList(NodeBrowseTree.tabItems(tabs), params)
                 } else {
                     Futures.transform(
@@ -213,8 +214,8 @@ class PluginLibrarySessionCallback(
                             if (strings == null || session.player !is IdleBrowsePlayer) {
                                 return@transform itemListResult(emptyList(), params)
                             }
-                            val message = "${strings.emptyRootTitle}\n${strings.emptyRootSubtitle}"
-                            if (isActive()) emptyRootState.report(session, message)
+                            val message = strings.emptyRootSubtitle
+                            if (isActive()) emptyRootState.report(message)
                             LibraryResult.ofError(SessionError(SessionError.ERROR_SESSION_SETUP_REQUIRED, message))
                         },
                         MoreExecutors.directExecutor(),

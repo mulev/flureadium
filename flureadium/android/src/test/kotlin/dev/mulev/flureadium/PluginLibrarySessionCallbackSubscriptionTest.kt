@@ -2,7 +2,6 @@ package dev.mulev.flureadium
 
 import android.os.Build
 import android.os.Looper
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
@@ -13,20 +12,22 @@ import dev.mulev.flureadium.car.CarBrowseNode
 import dev.mulev.flureadium.car.CarContentSource
 import dev.mulev.flureadium.car.CarContentStrings
 import dev.mulev.flureadium.car.CarNodeKind
+import dev.mulev.flureadium.car.CarRootMemory
 import dev.mulev.flureadium.car.CarTab
 import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
-import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.Test
+import kotlin.test.assertNull
 
 /**
  * Covers subscription tracking and the refresh notification in
@@ -82,13 +83,13 @@ internal class PluginLibrarySessionCallbackSubscriptionTest {
     private fun callback(source: CarContentSource?) = PluginLibrarySessionCallback(
         sourceProvider = { source },
         publicationProvider = { null },
-        emptyRootState = EmptyRootState(),
+        emptyRootState = EmptyRootState(idle, CarRootMemory(RuntimeEnvironment.getApplication())),
     )
 
+    private val idle = IdleBrowsePlayer(Looper.getMainLooper())
     private val session = mock(MediaLibrarySession::class.java).also {
-        // No publication open, and a notification controller to carry the empty-root error.
-        `when`(it.player).thenReturn(IdleBrowsePlayer(Looper.getMainLooper()))
-        `when`(it.mediaNotificationControllerInfo).thenReturn(mock(MediaSession.ControllerInfo::class.java))
+        // No publication open: the session still has its idle browse player.
+        `when`(it.player).thenReturn(idle)
     }
     private val browser = mock(MediaSession.ControllerInfo::class.java)
 
@@ -229,7 +230,7 @@ internal class PluginLibrarySessionCallbackSubscriptionTest {
         source.tabs = listOf(CarTab("library", "Library", null))
         cb.notifySubscribedParents(session) { false }
 
-        verify(session, never()).setPlaybackException(any<MediaSession.ControllerInfo>(), any<PlaybackException>())
+        assertNull(idle.playerError)
     }
 
     @Test

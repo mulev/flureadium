@@ -6,6 +6,8 @@ import kotlin.test.Test
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.mockito.Mockito
 import org.mockito.Mockito.timeout
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * Tests for ttsCanSpeak and ttsRequestInstallVoice method channel handlers.
@@ -14,6 +16,7 @@ import org.mockito.Mockito.timeout
  * when no TTS navigator/engine is present.
  */
 @ExperimentalCoroutinesApi
+@RunWith(RobolectricTestRunner::class)
 internal class ReadiumReaderTtsTest {
 
     @Test
