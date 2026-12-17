@@ -38,7 +38,9 @@ cd flureadium/example
 flutter run --dart-define=CAR_STUB_EMPTY=true
 ```
 
-With this define the car stub (`lib/car_stub.dart`) returns no root tabs. The Desktop Head Unit then shows Android Auto's full-screen error with the stub's copy. The Media Controller Test app shows the failed root and `STATE_ERROR` with that message. CarPlay shows its status-only root.
+With this define the car stub (`lib/car_stub.dart`) returns no root tabs. The Media Controller Test app shows the failed root and `STATE_ERROR` with the stub's subtitle. CarPlay shows its status-only root.
+
+Android Auto picks its first screen the moment it connects, which is before the car engine has answered. flureadium therefore sets the error from what it already knows. That is either the empty root it remembers from the last connection, or, on a fresh install, the string that the `dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE` meta-data points to (`res/values/car_strings.xml`). The Desktop Head Unit then opens straight on Android Auto's full-screen message. A `flutter run` over an existing install counts as an update, not a fresh install. The first connection after it opens on the browse list; later ones open on the message.
 
 ## Running Integration Tests
 

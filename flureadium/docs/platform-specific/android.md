@@ -133,7 +133,13 @@ Browse and search content come from the host's registered `CarContentProvider` (
 
 - `onGetLibraryRoot`'s children are the provider's root tabs (for example Continue / Library / Search). Selecting a tab or container calls `children(nodeId)` for the next level.
 - `NodeBrowseTree` turns each `CarBrowseNode` into a `MediaItem`: containers are browsable, audiobook/read-aloud rows are playable, `artworkPath` becomes the artwork URI, and `progress` becomes the media3 completion-percentage extra the head unit shows as a progress bar.
-- With no root tabs, the root fails with `ERROR_SESSION_SETUP_REQUIRED`, and the media notification controller gets a `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` whose message is `emptyRootTitle`, a newline, then `emptyRootSubtitle` from the host's `CarContentStrings`. media3 turns these into a null root plus platform `STATE_ERROR`, so Android Auto shows a full-screen error with the host's copy. If the notification controller has not connected yet, the error waits until it does. Two cases list nothing instead of failing. One is no strings yet: the car engine has not answered, which is a cold start, not an empty library. The other is an open publication: a null root would cover a book the user can still resume, and the error would take away its play/pause. The error clears when the root returns tabs, on `refreshCarContent` once the host has tabs (even after Android Auto has disconnected), and when a publication opens. Closing the publication re-notifies the root, so Android Auto queries it again and an empty library shows its message again.
+- With no root tabs, the root fails with `ERROR_SESSION_SETUP_REQUIRED`, and the browse placeholder `IdleBrowsePlayer` takes a `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` as its player error. The message is `emptyRootSubtitle` alone, because Android Auto draws it in at most two lines. media3 turns these into a null root plus platform `STATE_ERROR`. While the error is set, the placeholder offers no commands. media3 1.8.0 republishes the platform state when the commands change, but not when a player error goes back to null, so the command change is also what clears the platform error.
+- Android Auto picks its first screen only when it connects. A session already in `STATE_ERROR` opens straight on the full-screen message. An error that arrives later leaves the head unit on an empty browse list that says "No items", with the message behind the now-playing button. The car engine takes seconds to answer, so `PluginMediaService.onCreate` sets the error before it builds the session, from `CarRootMemory` (SharedPreferences `dev.mulev.flureadium.car_root`):
+  - The car path records every root outcome (empty with its message, or content).
+  - The `refreshCarContent` route marks the record stale, because it means the host's library changed.
+  - With nothing recorded, a fresh install (`firstInstallTime == lastUpdateTime`) uses the string resource that the `dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE` manifest meta-data names.
+  - A stale record, recorded content, or an updated app with no record sets nothing at startup.
+- Two cases list nothing instead of failing. One is no strings yet: the car engine has not answered, which is a cold start, not an empty library. The other is an open publication: a null root would cover a book the user can still resume, and the error would take away its play/pause. The error clears when the root returns tabs, on `refreshCarContent` once the host has tabs (even after Android Auto has disconnected), and when a publication opens. Closing the publication re-notifies the root, so Android Auto queries it again and an empty library shows its message again.
 - Search is first-class on Android Auto: `onSearch`/`onGetSearchResult` run `search(query)` on the provider and return matching nodes, with no OS-version caveat.
 - A `siri`-kind node (the iOS Siri assistant marker) is dropped from the Android tree. Android Auto has no browse-row voice affordance (voice input there is Google Assistant), so rendering it would leave a dead row.
 - Selecting a playable row forwards it to the provider (`play(nodeId)`). Picking a chapter of the currently open audiobook still seeks the loaded timeline via `AudiobookBrowseTree`, driving the same navigator the in-app controls use.
@@ -141,13 +147,14 @@ Browse and search content come from the host's registered `CarContentProvider` (
 
 On a cold connect the car engine's Dart handler may still be starting, so `MethodChannelCarContentSource` retries a browse call a bounded number of times until it gets an array back, rather than mistaking the startup race for an empty library.
 
-The mapping and the source are kept free of Android Auto and service state so they are JVM-unit-testable — `NodeBrowseTree` and the car value types with plain values, and the callback with a stub `CarContentSource` (see `NodeBrowseTreeTest.kt`, `PluginLibrarySessionCallbackTest.kt`, `MethodChannelCarContentSourceTest.kt`). The empty-library error is covered by `EmptyRootStateTest.kt`, `PluginLibrarySessionCallbackTest.kt`, `PluginLibrarySessionCallbackSubscriptionTest.kt` and `PluginMediaServiceEmptyRootTest.kt`; the last one runs it through the real session with a media3 browser and a notification controller.
+The mapping and the source are kept free of Android Auto and service state so they are JVM-unit-testable — `NodeBrowseTree` and the car value types with plain values, and the callback with a stub `CarContentSource` (see `NodeBrowseTreeTest.kt`, `PluginLibrarySessionCallbackTest.kt`, `MethodChannelCarContentSourceTest.kt`). The empty-library error is covered by `EmptyRootStateTest.kt`, `CarRootMemoryTest.kt`, `IdleBrowsePlayerTest.kt`, `PluginLibrarySessionCallbackTest.kt`, `PluginLibrarySessionCallbackSubscriptionTest.kt`, `PluginMediaServiceEmptyRootTest.kt` and `PluginMediaServiceStartupErrorTest.kt`. The last two run it through the real session on a shared `EmptyRootServiceRig`. The rig reads the platform state the way Android Auto does, with a legacy `MediaBrowserCompat` and `MediaControllerCompat`. The startup tests restart the service, as a new car connection does.
 
 **Files:**
 - `car/CarBrowseNode.kt`, `car/CarTab.kt`, `car/CarContentStrings.kt` — value types decoded from the car channel
 - `car/CarContentSource.kt` + `car/MethodChannelCarContentSource.kt` — the browse/search/play seam and its method-channel adapter
 - `car/NodeBrowseTree.kt` — maps car nodes/tabs to media3 `MediaItem`s
-- `car/EmptyRootState.kt` — holds the empty-library error on the media notification controller and clears it
+- `car/EmptyRootState.kt` — reports, restores and clears the empty-library error on the browse placeholder player
+- `car/CarRootMemory.kt` — remembers the last root outcome across processes and picks the startup message
 - `car/FlureadiumCarEngine.kt` — app-scoped holder the host publishes its car source into
 - `AudiobookBrowseTree.kt` — maps the open audiobook's chapters to timeline indices for the chapter-pick seek
 - `PluginLibrarySessionCallback.kt` — `MediaLibrarySession.Callback` serving browse, search, and the seek
@@ -525,8 +532,10 @@ While the empty-library error is set, `refreshBrowse()` also clears it once the
 host has root tabs again. It checks the tabs itself, so the error clears even when
 nothing is subscribed because Android Auto has already disconnected. With no error
 set it skips that check, so a refresh with no car subscribed does not call the
-host's source. A host whose source starts its car engine on the first call keeps
-that engine asleep on a phone that never meets a head unit.
+host's source. An error restored at service start counts as set, so a refresh
+while the service runs with that error does ask. A host whose source starts its car
+engine on the first call keeps that engine asleep on a phone that never meets a
+head unit.
 
 Closing a publication (`Binder.closeSession`) runs the same refresh. The root
 lists nothing while a book is open and reports an empty library only once it is
@@ -537,8 +546,8 @@ destroyed is dropped by an instance-identity check, and a nudge with no car surf
 connected notifies no one.
 
 **Files:**
-- `PublicationChannel.kt` — the `/main` `refreshCarContent` route to `PluginMediaService.instance?.refreshBrowse()`
-- `PluginMediaService.kt` — `refreshBrowse()` (main-looper post) and the `instance` handle
+- `PublicationChannel.kt` — the `/main` `refreshCarContent` route, wired by `FlureadiumPlugin` to `PluginMediaService.refreshCarSurface`
+- `PluginMediaService.kt` — `refreshCarSurface` (marks the remembered car root stale, then `instance?.refreshBrowse()`), `refreshBrowse()` (main-looper post) and the `instance` handle
 - `PluginLibrarySessionCallback.kt` — subscription tracking and `notifySubscribedParents`
 - `car/EmptyRootState.kt` — `clearWhenTabs`, which `refreshBrowse()` calls to clear the empty-library error
 

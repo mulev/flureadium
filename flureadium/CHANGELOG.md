@@ -10,24 +10,51 @@
   content" is a null root plus `STATE_ERROR` with the app's message, which the head
   unit draws full screen.
 
-  The empty root now fails with `ERROR_SESSION_SETUP_REQUIRED`, and `EmptyRootState`
-  sets a `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` whose message is
-  `emptyRootTitle`, a newline, then `emptyRootSubtitle`. The error goes on the media
-  notification controller, because that is the only controller media3 copies to the
-  platform session. If that controller has not connected yet, the error waits until
-  it does. Two cases list nothing instead of failing. One is an empty tab list with
-  no strings: the car engine has not answered yet, which is a cold start, not an
-  empty library. The other is an open publication, where the error would cover a book
-  the user can still resume and take away its play and pause buttons.
+  The empty root now fails with `ERROR_SESSION_SETUP_REQUIRED`. The browse
+  placeholder player, `IdleBrowsePlayer`, carries a
+  `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` as its player error, and media3
+  copies that to the platform session as `STATE_ERROR` with the message. The message
+  is `emptyRootSubtitle` alone. Android Auto draws it in at most two lines, and a title
+  line cut the instruction off mid-sentence. While the error is set the placeholder
+  offers no commands, since there is nothing to pick.
+
+  Android Auto picks its first screen once, when it connects. Only an error already
+  in the session state at that moment opens the full-screen message. An error that
+  arrives later leaves the head unit on an empty browse list that says "No items",
+  with the message hidden behind the now-playing button. The host's car engine needs
+  seconds to answer, so `PluginMediaService` now sets the error before the session
+  exists, from `CarRootMemory`. That store keeps the last root outcome across
+  processes, and a `refreshCarContent()` from the host marks it stale.
+
+  With nothing recorded yet, a fresh install (it has not been updated since it was
+  installed, so it has had no chance to add a book) takes its message from the string
+  resource named by the new `dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE` manifest
+  meta-data. That covers a reviewer who opens the app in the car first.
+
+  Two cases list nothing instead of failing. One is an empty tab list with no
+  strings: the car engine has not answered yet, which is a cold start, not an empty
+  library. The other is an open publication, where the error would cover a book the
+  user can still resume and take away its play and pause buttons.
 
   The error clears when the root returns tabs, when `refreshCarContent()` finds tabs
   again (even after Android Auto has disconnected and nothing is subscribed), and
   when a publication opens. Closing a book re-notifies the root, so an empty library
   shows its message again. Switching to another book does not. The refresh checks the
-  tabs only while the error is set, so a refresh with no car subscribed still never
-  calls the host's provider, and a provider that starts its car engine on the first
-  call keeps it asleep. Hosts change nothing: the same `CarContentStrings` supply the
-  message.
+  tabs only while the error is set (one restored at service start included), so a
+  refresh with no car subscribed and no error never calls the host's provider, and a
+  provider that starts its car engine on the first call keeps it asleep. Hosts keep supplying the message through the same
+  `CarContentStrings`. A host that wants the message on a fresh install's first
+  connection also declares the meta-data:
+
+  ```xml
+  <meta-data
+      android:name="dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE"
+      android:resource="@string/car_empty_library_message" />
+  ```
+
+  Two gaps remain. A library emptied on the phone, and an app updated from an earlier
+  version with an empty library, show the message only behind the now-playing button
+  until the next car connection has recorded the empty root.
 
 - **`refreshCarContent()` now reaches Android Auto.** Since 0.16.0 the refresh
   re-notified every subscribed browse parent, but no real browser ever stayed
@@ -72,7 +99,8 @@
   `refreshCarContent()` the way a host's scene should.
 - `flutter run --dart-define=CAR_STUB_EMPTY=true` makes the example's car stub
   return no root tabs, so you can see Android Auto's full-screen error and CarPlay's
-  status-only root. See `example/README.md`.
+  status-only root. The example declares the fallback meta-data and its string. See
+  `example/README.md`.
 
 ### Documentation
 
@@ -86,16 +114,37 @@
 ### Testing
 
 - `PluginMediaServiceEmptyRootTest` (new) runs the empty root through the real
-  service session with a media3 browser and a notification controller. It covers the
-  error and its message, the wait for the notification controller, the clear on
-  refresh (also after Android Auto disconnects) and on open, the re-notify on close
-  and its absence on a book switch, and a paused open book that keeps play and pause.
+  service session on `EmptyRootServiceRig`. The rig reads the platform
+  `PlaybackStateCompat` the way Android Auto does: a legacy `MediaBrowserCompat` binds
+  the service, then a `MediaControllerCompat` reads the state. It covers:
+  - the error and its message, with no notification controller connected;
+  - the clear on refresh (also after Android Auto disconnects) and on open;
+  - the re-notify on close, and its absence on a book switch;
+  - a paused open book that keeps play and pause.
+
   It also checks that a refresh or a close with no error set never calls the source,
   and that nothing is touched after the service is destroyed.
-- `EmptyRootStateTest` (new) covers every branch of `EmptyRootState`: reporting with
-  and without the notification controller, the pending error on connect, `clear`,
-  and `clearWhenTabs` with tabs, with no tabs, on a released session, after a failed
-  fetch, and with no error set.
+- `PluginMediaServiceStartupErrorTest` (new) restarts the service the way a new car
+  connection does. It covers:
+  - a remembered empty root that is in `STATE_ERROR` before any browse;
+  - an empty root recorded by one service and restored by the next;
+  - tabs on the first browse that clear it;
+  - a newer message from the car engine that replaces the remembered one;
+  - the fresh-install fallback resource;
+  - remembered content, and a library change since the empty root, that set nothing.
+- `EmptyRootStateTest` (new) covers every branch of `EmptyRootState`: `report`,
+  `clear`, `onTabs`, `restore`, and `clearWhenTabs` with tabs, with no tabs, on a
+  released session, after a failed fetch, after a restore, and with no error set.
+- `CarRootMemoryTest` (new) covers `startupMessage()`: a recorded empty root across
+  instances, stale after a library change and trusted again after the next outcome,
+  recorded content, and with nothing recorded the fresh-install fallback, a missing
+  meta-data key, an updated app and a library change.
+- `IdleBrowsePlayerTest` covers the empty-library error: idle with
+  `ERROR_CODE_SETUP_REQUIRED` and no commands, cleared with listeners told and browse
+  commands back, one error instance per message, and a new message replacing the old.
+- `ReadiumReaderTtsTest` runs under Robolectric. Run on its own it used to fail,
+  because both handlers only answered when an earlier test in the same JVM had set
+  things up.
 - `PluginMediaServiceRefreshTest` checks that `refreshBrowse()` reaches a real
   media3 browser subscribed on the persistent session. That test fails without the
   `onSubscribe` fix, and it replaces a mock-session test that could not see the bug.
