@@ -56,6 +56,17 @@
   version with an empty library, show the message only behind the now-playing button
   until the next car connection has recorded the empty root.
 
+- **CarPlay shows Now Playing after a book is picked.** Picking a playable row
+  started playback but left CarPlay on the list. Apple's CarPlay guide pushes the
+  shared `CPNowPlayingTemplate` on a playable pick, and Android Auto opens its
+  playback view by itself. The renderer now does the same for list rows and for
+  iOS 27 typed-search results. It skips the push when Now Playing is already in the
+  stack.
+- **The CarPlay empty root shows its status once.** The status-only root used
+  `emptyRootTitle` both as its navigation title and as its empty-view title, so
+  "Nothing to play yet" appeared twice. The navigation title is now the host app's
+  display name.
+
 - **`refreshCarContent()` now reaches Android Auto.** Since 0.16.0 the refresh
   re-notified every subscribed browse parent, but no real browser ever stayed
   subscribed. `PluginLibrarySessionCallback.onSubscribe` recorded the subscription
@@ -155,6 +166,9 @@
   neither reports nor clears. `PluginLibrarySessionCallbackFailureTest` only passes
   the new constructor argument. `NodeBrowseTreeTest` drops the two `statusItem`
   cases.
+- `CarTemplateRendererPickTests` (new) covers a playable pick that selects and shows
+  Now Playing once, a container pick that pushes its children without Now Playing,
+  and the app-name title on both the synchronous and the live empty root.
 - `CarTemplateRendererRefreshTests` (new) holds the `refresh()` tests: three moved
   from `CarTemplateRendererTests`, plus root rebuilds from empty to tabs and back, on
   changed tab ids, a renamed tab, changed strings and an unregistered provider, live
