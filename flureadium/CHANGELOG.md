@@ -52,9 +52,12 @@
       android:resource="@string/car_empty_library_message" />
   ```
 
-  Two gaps remain. A library emptied on the phone, and an app updated from an earlier
-  version with an empty library, show the message only behind the now-playing button
-  until the next car connection has recorded the empty root.
+  A refresh cannot tell an emptied library from any other change. The new
+  `reportCarLibraryEmpty(bool)` from `flureadium_platform_interface` 0.10.5 lets the
+  host say so with its own cheap answer, such as a row count. The service then opens
+  on the message even when the library was emptied with no car connected. A host that
+  never calls it still gets the message behind the now-playing button until a car
+  connection records the empty root.
 
 - **CarPlay shows Now Playing after a book is picked.** Picking a playable row
   started playback but left CarPlay on the list. Apple's CarPlay guide pushes the

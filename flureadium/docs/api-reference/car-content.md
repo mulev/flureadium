@@ -59,6 +59,22 @@ those rows. With no car subscribed it does not call your provider, unless Androi
 Auto's empty-library error is still set; then it asks for `rootTabs()` to clear
 that error once tabs are back.
 
+### Telling Android Auto the library is empty
+
+Android Auto picks its first screen when it connects, seconds before your car
+engine can answer. The media service therefore remembers the last root outcome,
+and a refresh makes that memory unsure. Report your own cheap answer after each
+refresh, and once at startup, so an emptied library opens on the full-screen
+message:
+
+```dart
+Flureadium().refreshCarContent();
+await reportCarLibraryEmpty(await countCarPlayableBooks() == 0);
+```
+
+Pass `false` when unsure. The next car root outcome replaces the hint. The call
+does nothing off Android, because CarPlay rebuilds its root live.
+
 ## `CarContentProvider`
 
 The contract the host implements. Every method is async because the car can ask
