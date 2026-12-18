@@ -22,6 +22,10 @@ public final class CarTemplateRenderer {
   private let fallbackStrings: CarContentStrings
   private let setRoot: (CPTemplate) -> Void
   private let push: (CPTemplate) -> Void
+  private let showNowPlaying: () -> Void
+  /// The empty root's navigation title: the host app's name, so the status copy
+  /// shows once, below it.
+  private let rootTitle: String
   private var searchTemplateDelegate: NSObject?
   private let isKeyboardAvailable: () -> Bool
   /// Nil until `presentRoot()` has had its first answer.
@@ -40,7 +44,15 @@ public final class CarTemplateRenderer {
       fallbackStrings: fallbackStrings,
       setRoot: { interfaceController.setRootTemplate($0, animated: false, completion: nil) },
       push: { interfaceController.pushTemplate($0, animated: true, completion: nil) },
-      isKeyboardAvailable: isKeyboardAvailable)
+      isKeyboardAvailable: isKeyboardAvailable,
+      // Pushing a template that is already in the stack throws.
+      showNowPlaying: {
+        let nowPlaying = CPNowPlayingTemplate.shared
+        guard !interfaceController.templates.contains(nowPlaying) else { return }
+        interfaceController.pushTemplate(nowPlaying, animated: true, completion: nil)
+      },
+      rootTitle: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "")
   }
 
   init(
@@ -48,13 +60,17 @@ public final class CarTemplateRenderer {
     fallbackStrings: CarContentStrings,
     setRoot: @escaping (CPTemplate) -> Void,
     push: @escaping (CPTemplate) -> Void,
-    isKeyboardAvailable: @escaping () -> Bool = { false }
+    isKeyboardAvailable: @escaping () -> Bool = { false },
+    showNowPlaying: @escaping () -> Void = {},
+    rootTitle: String = ""
   ) {
     self.bridge = bridge
     self.fallbackStrings = fallbackStrings
     self.setRoot = setRoot
     self.push = push
     self.isKeyboardAvailable = isKeyboardAvailable
+    self.showNowPlaying = showNowPlaying
+    self.rootTitle = rootTitle
   }
 
   /// Sets a status-only root immediately (from the injected fallback strings),
@@ -63,7 +79,7 @@ public final class CarTemplateRenderer {
   /// first set guarantees the head unit is never blank while the provider
   /// answers, even on a cold connect with no provider registered yet.
   public func presentRoot() {
-    setRoot(Self.emptyRoot(strings: fallbackStrings))
+    setRoot(Self.emptyRoot(strings: fallbackStrings, title: rootTitle))
     reload()
   }
 
@@ -126,7 +142,7 @@ public final class CarTemplateRenderer {
     tabTemplates = built
     appliedStrings = strings
     if built.isEmpty {
-      setRoot(Self.emptyRoot(strings: strings))
+      setRoot(Self.emptyRoot(strings: strings, title: rootTitle))
     } else {
       setRoot(CPTabBarTemplate(templates: built.map { $0.template }))
     }
@@ -150,11 +166,18 @@ public final class CarTemplateRenderer {
     CarListItemFactory.item(from: node) { [weak self] selected in
       guard let self = self else { return }
       if selected.isPlayable {
-        self.bridge.select(nodeId: selected.id)
+        self.play(selected.id)
       } else {
         self.pushChildren(of: selected.id)
       }
     }
+  }
+
+  /// Starts [nodeId] and shows Now Playing, as Apple's CarPlay guide does for a
+  /// playable pick and as Android Auto does on its own.
+  private func play(_ nodeId: String) {
+    bridge.select(nodeId: nodeId)
+    showNowPlaying()
   }
 
   /// Builds the list sections for [nodes], or none when empty so the template's
@@ -206,7 +229,7 @@ public final class CarTemplateRenderer {
     let searchRow = CPListItem(text: title, detailText: nil)
     searchRow.handler = { [weak self] _, completion in
       guard let self = self, self.isKeyboardAvailable() else { return completion() }
-      let search = CarSearchTemplate(bridge: self.bridge)
+      let search = CarSearchTemplate(bridge: self.bridge) { [weak self] in self?.play($0) }
       self.searchTemplateDelegate = search
       self.push(search.makeTemplate())
       completion()
@@ -222,11 +245,12 @@ public final class CarTemplateRenderer {
   }
 
   /// The status-only root shown when there are no tabs: an empty `CPListTemplate`
-  /// whose built-in empty view carries the host's localized copy. Using the
-  /// template's empty-view variants (not a fake one-item list) gives the
-  /// intended non-tappable status presentation, never a blank screen.
-  static func emptyRoot(strings: CarContentStrings) -> CPListTemplate {
-    let template = CPListTemplate(title: strings.emptyRootTitle, sections: [])
+  /// titled [title] (the app's name) whose built-in empty view carries the
+  /// host's localized copy. Using the template's empty-view variants (not a fake
+  /// one-item list) gives the intended non-tappable status presentation, never a
+  /// blank screen.
+  static func emptyRoot(strings: CarContentStrings, title: String) -> CPListTemplate {
+    let template = CPListTemplate(title: title, sections: [])
     applyEmptyView(to: template, strings: strings)
     return template
   }

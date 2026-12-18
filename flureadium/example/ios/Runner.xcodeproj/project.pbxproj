@@ -47,6 +47,7 @@
 		CA90AC1234567890ABCDEF92 /* CarNowPlayingButtonsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEF91 /* CarNowPlayingButtonsTests.swift */; };
 		CA90AC1234567890ABCDEFA2 /* CarSearchTemplateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFA1 /* CarSearchTemplateTests.swift */; };
 		CA90AC1234567890ABCDEFB2 /* CarAssistantCellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFB1 /* CarAssistantCellTests.swift */; };
+		CA90AC1234567890ABCDEFD2 /* CarTemplateRendererPickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */; };
 		CA90AC1234567890ABCDEFC2 /* CarTemplateRendererRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */; };
 		DDBBCC0011223344AABBCC02 /* CarPlayContentBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */; };
 		DDBBCC0011223344AABBCC04 /* ScrollModeNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */; };
@@ -122,6 +123,7 @@
 		CA90AC1234567890ABCDEF91 /* CarNowPlayingButtonsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarNowPlayingButtonsTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFA1 /* CarSearchTemplateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarSearchTemplateTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFB1 /* CarAssistantCellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarAssistantCellTests.swift; sourceTree = "<group>"; };
+		CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarTemplateRendererPickTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarTemplateRendererRefreshTests.swift; sourceTree = "<group>"; };
 		DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayContentBridgeTests.swift; sourceTree = "<group>"; };
 		DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollModeNavigationTests.swift; sourceTree = "<group>"; };
@@ -242,6 +244,7 @@
 				CA90AC1234567890ABCDEF91 /* CarNowPlayingButtonsTests.swift */,
 				CA90AC1234567890ABCDEFA1 /* CarSearchTemplateTests.swift */,
 				CA90AC1234567890ABCDEFB1 /* CarAssistantCellTests.swift */,
+				CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */,
 				CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */,
 				DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */,
 				DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */,
@@ -569,6 +572,7 @@
 				CA90AC1234567890ABCDEF92 /* CarNowPlayingButtonsTests.swift in Sources */,
 				CA90AC1234567890ABCDEFA2 /* CarSearchTemplateTests.swift in Sources */,
 				CA90AC1234567890ABCDEFB2 /* CarAssistantCellTests.swift in Sources */,
+				CA90AC1234567890ABCDEFD2 /* CarTemplateRendererPickTests.swift in Sources */,
 				CA90AC1234567890ABCDEFC2 /* CarTemplateRendererRefreshTests.swift in Sources */,
 				DDBBCC0011223344AABBCC02 /* CarPlayContentBridgeTests.swift in Sources */,
 				DDBBCC0011223344AABBCC04 /* ScrollModeNavigationTests.swift in Sources */,
