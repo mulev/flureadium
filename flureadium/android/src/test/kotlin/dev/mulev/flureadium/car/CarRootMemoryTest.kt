@@ -160,10 +160,12 @@ internal class CarRootMemoryTest {
     }
 
     @Test
-    fun hostSaysNotEmpty_fallsBackToTheRecordedOutcome() {
+    fun hostSaysNotEmpty_clearsAnEarlierEmpty() {
         declareFallback()
-        memory.setHostLibraryEmpty(true)
+        installedAt(first = 1_000L, last = 2_000L)
         memory.recordContent()
+        memory.markStale()
+        memory.setHostLibraryEmpty(true)
 
         memory.setHostLibraryEmpty(false)
 

@@ -34,14 +34,19 @@ internal class CarLibraryHintHandlerTest {
     private fun call(method: String, arguments: Any?) =
         Recorder().also { handler.onMethodCall(MethodCall(method, arguments), it) }
 
-    @Test
-    fun setLibraryEmpty_true_makesTheStartupMessageTheFallback() {
+    /** An updated app (no fresh-install fallback) that declares the host message. */
+    private fun declareUpdatedHostWithFallback() {
         shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).apply {
-            lastUpdateTime = firstInstallTime + 1 // an update: no fresh-install fallback
+            lastUpdateTime = firstInstallTime + 1
             applicationInfo!!.metaData = Bundle().apply {
                 putInt(CarRootMemory.FALLBACK_MESSAGE_KEY, android.R.string.ok)
             }
         }
+    }
+
+    @Test
+    fun setLibraryEmpty_true_makesTheStartupMessageTheFallback() {
+        declareUpdatedHostWithFallback()
 
         val result = call("setLibraryEmpty", true)
 
@@ -51,11 +56,14 @@ internal class CarLibraryHintHandlerTest {
 
     @Test
     fun setLibraryEmpty_false_clearsIt() {
+        declareUpdatedHostWithFallback()
         memory.recordContent()
+        memory.markStale()
         call("setLibraryEmpty", true)
 
-        call("setLibraryEmpty", false)
+        val result = call("setLibraryEmpty", false)
 
+        assertTrue(result.succeeded)
         assertNull(memory.startupMessage())
     }
 
