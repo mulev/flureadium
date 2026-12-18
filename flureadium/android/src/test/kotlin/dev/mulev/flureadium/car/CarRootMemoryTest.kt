@@ -117,4 +117,56 @@ internal class CarRootMemoryTest {
 
         assertNull(memory.startupMessage())
     }
+
+    @Test
+    fun hostSaysEmpty_afterAnUpdateAndAChange_returnsFallbackResource() {
+        declareFallback()
+        installedAt(first = 1_000L, last = 2_000L)
+        memory.recordContent()
+        memory.markStale()
+
+        memory.setHostLibraryEmpty(true)
+
+        assertEquals(app.getString(fallbackRes), memory.startupMessage())
+    }
+
+    @Test
+    fun hostSaysEmpty_withoutMetaData_returnsTheLastRecordedMessage() {
+        memory.recordEmpty("Add books on your phone.")
+        memory.markStale()
+
+        memory.setHostLibraryEmpty(true)
+
+        assertEquals("Add books on your phone.", memory.startupMessage())
+    }
+
+    @Test
+    fun hostSaysEmpty_beforeOrAfterTheChangeMarksStale_stillCounts() {
+        declareFallback()
+        memory.setHostLibraryEmpty(true)
+        memory.markStale()
+
+        assertEquals(app.getString(fallbackRes), memory.startupMessage())
+    }
+
+    @Test
+    fun hostSaysEmpty_thenTheCarRootHasTabs_theCarAnswerWins() {
+        declareFallback()
+        memory.setHostLibraryEmpty(true)
+
+        memory.recordContent()
+
+        assertNull(memory.startupMessage())
+    }
+
+    @Test
+    fun hostSaysNotEmpty_fallsBackToTheRecordedOutcome() {
+        declareFallback()
+        memory.setHostLibraryEmpty(true)
+        memory.recordContent()
+
+        memory.setHostLibraryEmpty(false)
+
+        assertNull(memory.startupMessage())
+    }
 }

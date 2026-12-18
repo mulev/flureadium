@@ -1,6 +1,8 @@
 package dev.mulev.flureadium
 
 import android.util.Log
+import dev.mulev.flureadium.car.CarLibraryHintHandler
+import dev.mulev.flureadium.car.CarRootMemory
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -26,6 +28,8 @@ class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
 
     private lateinit var publicationMethodCallHandler: PublicationMethodCallHandler
 
+    private lateinit var carLibraryChannel: MethodChannel
+
     private lateinit var binaryMessenger: BinaryMessenger
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPluginBinding) {
@@ -45,6 +49,8 @@ class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         )
         publicationChannel = MethodChannel(binaryMessenger, publicationChannelName)
         publicationChannel.setMethodCallHandler(publicationMethodCallHandler)
+        carLibraryChannel = MethodChannel(binaryMessenger, CarLibraryHintHandler.CHANNEL)
+        carLibraryChannel.setMethodCallHandler(CarLibraryHintHandler(CarRootMemory(applicationContext)))
 
         // The binding's application context exists with no Activity attached, so
         // a headless engine (the Android Auto car engine, a background isolate)
@@ -63,6 +69,7 @@ class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         Log.d(TAG, "onDetachedFromEngine")
         ReadiumReader.detach()
         publicationChannel.setMethodCallHandler(null)
+        carLibraryChannel.setMethodCallHandler(null)
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {

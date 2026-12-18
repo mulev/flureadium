@@ -117,6 +117,23 @@ internal class PluginMediaServiceStartupErrorTest {
     }
 
     @Test
+    fun libraryEmptiedOnThePhone_hostSaysEmpty_startsInError() = with(rig) {
+        shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)
+            .applicationInfo!!.metaData = Bundle().apply {
+                putInt(CarRootMemory.FALLBACK_MESSAGE_KEY, android.R.string.ok)
+            }
+        CarRootMemory(app).recordContent()
+        PluginMediaService.refreshCarSurface(app)
+        CarRootMemory(app).setHostLibraryEmpty(true)
+
+        restartService()
+        idle()
+
+        assertErrorSet(app.getString(android.R.string.ok))
+        assertEquals(0, source.rootTabsCalls)
+    }
+
+    @Test
     fun libraryChangedSinceTheEmptyRoot_setsNothing() = with(rig) {
         CarRootMemory(app).recordEmpty(MESSAGE)
         PluginMediaService.refreshCarSurface(app)

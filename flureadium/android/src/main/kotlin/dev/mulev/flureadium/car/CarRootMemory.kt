@@ -14,15 +14,13 @@ private const val TAG = "CarRootMemory"
  * known up front.
  *
  * The car path records each root outcome; a library change reported by the host
- * marks the record stale, because nothing here knows which way it went. A fresh
- * install with nothing recorded is treated as empty (it has had no way to add a
- * book) and shows the host's fallback message, a string resource named by the
+ * marks the record stale, because nothing here knows which way it went. The
+ * host can settle that with its own cheap answer ([setHostLibraryEmpty], from
+ * Dart `reportCarLibraryEmpty`), which holds until the next car root outcome
+ * replaces it. A fresh install with nothing recorded is treated as empty (it
+ * has had no way to add a book).
+ * Both show the host's fallback message, a string resource named by the
  * [FALLBACK_MESSAGE_KEY] manifest meta-data.
- *
- * ponytail: a library emptied on the phone, and an upgrade with an empty library
- * that has not met a car since, get the late error (on the now-playing screen)
- * until the next car root query records `empty`; a host-side "library is empty"
- * signal would close that gap.
  */
 class CarRootMemory(private val context: Context) {
 
@@ -30,12 +28,14 @@ class CarRootMemory(private val context: Context) {
 
     /** Records an empty root and the [message] it reported. */
     fun recordEmpty(message: String) {
-        prefs.edit().putString(KEY_OUTCOME, EMPTY).putString(KEY_MESSAGE, message).putBoolean(KEY_STALE, false).apply()
+        prefs.edit().putString(KEY_OUTCOME, EMPTY).putString(KEY_MESSAGE, message).putBoolean(KEY_STALE, false)
+            .remove(KEY_HOST_EMPTY).apply()
     }
 
     /** Records a root with tabs. */
     fun recordContent() {
-        prefs.edit().putString(KEY_OUTCOME, CONTENT).remove(KEY_MESSAGE).putBoolean(KEY_STALE, false).apply()
+        prefs.edit().putString(KEY_OUTCOME, CONTENT).remove(KEY_MESSAGE).putBoolean(KEY_STALE, false)
+            .remove(KEY_HOST_EMPTY).apply()
     }
 
     /** Marks the record untrustworthy: the host's library changed. */
@@ -43,8 +43,18 @@ class CarRootMemory(private val context: Context) {
         if (!prefs.getBoolean(KEY_STALE, false)) prefs.edit().putBoolean(KEY_STALE, true).apply()
     }
 
+    /**
+     * Stores the host's word on whether its library holds anything the car could
+     * play. Kept apart from the recorded outcome, so it holds whichever way the
+     * host's refresh and this hint arrive.
+     */
+    fun setHostLibraryEmpty(empty: Boolean) {
+        prefs.edit().putBoolean(KEY_HOST_EMPTY, empty).apply()
+    }
+
     /** The empty-library message to show before the car engine answers, or null to show none. */
     fun startupMessage(): String? {
+        if (prefs.getBoolean(KEY_HOST_EMPTY, false)) return fallbackMessage() ?: prefs.getString(KEY_MESSAGE, null)
         if (prefs.getBoolean(KEY_STALE, false)) return null
         return when (prefs.getString(KEY_OUTCOME, null)) {
             EMPTY -> prefs.getString(KEY_MESSAGE, null)
@@ -78,6 +88,7 @@ class CarRootMemory(private val context: Context) {
         private const val KEY_OUTCOME = "outcome"
         private const val KEY_MESSAGE = "message"
         private const val KEY_STALE = "stale"
+        private const val KEY_HOST_EMPTY = "host_empty"
         private const val EMPTY = "empty"
         private const val CONTENT = "content"
     }
