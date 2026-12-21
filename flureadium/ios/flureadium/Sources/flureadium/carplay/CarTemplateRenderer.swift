@@ -51,8 +51,14 @@ public final class CarTemplateRenderer {
         guard !interfaceController.templates.contains(nowPlaying) else { return }
         interfaceController.pushTemplate(nowPlaying, animated: true, completion: nil)
       },
-      rootTitle: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-        ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "")
+      rootTitle: Self.appDisplayName)
+  }
+
+  /// The host app's display name (`CFBundleDisplayName`, else `CFBundleName`):
+  /// the empty root's title, so the status copy shows once, below it.
+  static var appDisplayName: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+      ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? ""
   }
 
   init(
@@ -115,6 +121,7 @@ public final class CarTemplateRenderer {
   /// Pushes the children of [nodeId] as a list, populated asynchronously.
   public func pushChildren(of nodeId: String) {
     let template = CPListTemplate(title: "", sections: [])
+    template.userInfo = nodeId
     Self.applyEmptyView(to: template, strings: appliedStrings ?? fallbackStrings)
     push(template)
     bridge.children(of: nodeId) { nodes in
@@ -151,6 +158,9 @@ public final class CarTemplateRenderer {
   private func listTemplate(for tab: CarTab, strings: CarContentStrings) -> CPListTemplate {
     let template = CPListTemplate(title: tab.title, sections: [])
     template.tabTitle = tab.title
+    // The tab id, as CarListItemFactory stamps a row's node id, so the template
+    // tree can be read back by id (the debug car probe does).
+    template.userInfo = tab.id
     // Every tab needs an image or CarPlay falls back to the generic "More" tab;
     // the host's iconName is only a hint, so default when it's missing/unknown.
     template.tabImage =
