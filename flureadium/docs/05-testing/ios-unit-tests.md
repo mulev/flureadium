@@ -41,7 +41,7 @@ flureadium/example/ios/RunnerTests/
 
 The files above are the main suites. Other tests (car surface, plugin navigation, audio, image cache, thumbnails) live in the same `RunnerTests` target and run together via `xcodebuild test`.
 
-The car surface adds `CarTemplateRendererTests`, `CarTemplateRendererRefreshTests` (refresh: in-place repaint vs root rebuild), `CarListItemFactoryTests`, `CarContentModelsTests`, `CarPlayPlaybackBridgeTests`, and `CarPlayContentBridgeTests` (the channel bridge's cold-start retry + node decode). All run in CI: the **`test-ios-native`** job in `.github/workflows/test.yml` runs the whole `RunnerTests` target via `xcodebuild test` on every push and PR, so a new `.swift` file registered here is exercised automatically.
+The car surface adds `CarTemplateRendererTests`, `CarTemplateRendererRefreshTests` (refresh: in-place repaint vs root rebuild), `CarPlaySessionTests` (connect, refresh, disconnect, a missing engine messenger), `CarHeadUnitProbeTests` (the debug probe's channel replies), `CarListItemFactoryTests`, `CarContentModelsTests`, `CarPlayPlaybackBridgeTests`, and `CarPlayContentBridgeTests` (the channel bridge's cold-start retry + node decode). All run in CI: the **`test-ios-native`** job in `.github/workflows/test.yml` runs the whole `RunnerTests` target via `xcodebuild test` on every push and PR, so a new `.swift` file registered here is exercised automatically.
 
 All test files go in `flureadium/example/ios/RunnerTests/`. The plugin's SPM manifest (`ios/flureadium/Package.swift`) deliberately declares no test target: SPM can't run these tests (see [How It Works](#how-it-works)), so any test added there would never execute. Add tests to RunnerTests instead.
 

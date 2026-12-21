@@ -110,6 +110,16 @@
   into `debug` builds. `FlureadiumPlugin` finds it by class name, so other build
   types, custom ones included, compile without it. `androidx.media:media` is a
   debug-only dependency.
+- **`CarPlaySession` (iOS).** One CarPlay connection: the channel bridge on the
+  host's car engine, the root, and the repaint on `refreshCarContent()`. Hosts set
+  `CarPlaySession.engineMessenger` in `AppDelegate`, create a session in
+  `didConnect` and call `disconnect()` in `didDisconnectInterfaceController`. With
+  no messenger set, CarPlay shows the fallback status root. Migration: a scene
+  delegate that built `CarPlayContentBridge`, `CarTemplateRenderer` and the refresh
+  observer itself can drop all three; those types stay public and unchanged.
+- **iOS car probe (Debug only).** `CarHeadUnitProbe.register(with:)` makes the
+  head-unit stand-in answer the Dart `CarHeadUnitProbe` on iOS. The host calls it
+  under `#if DEBUG`, and its Runner Debug configuration has to define `DEBUG`.
 
 ### Refactoring
 
@@ -119,9 +129,13 @@
 
 ### Example App
 
-- `CarStubApplication` starts `carMain` by library URI
+- `CarStubApplication` and `CarPlayEngine` start `carMain` by library URI
   (`package:flureadium_example/main.dart`), so the car engine also boots when a
   test file is the root library under `flutter test`.
+- The CarPlay scene delegate runs on `CarPlaySession`. `AppDelegate` sets the
+  engine registry and registers the car probe in Debug, and the Runner Debug
+  configuration now defines `DEBUG`. The stale `TODO` in `onCustomEditingAction`
+  is gone.
 - The car stub switches to an empty library while the file
   `flureadium_car_stub_empty` exists in the temp directory, and appends every pick
   to `flureadium_car_stub_played` there. Both engines share that directory, so an
@@ -146,12 +160,15 @@
 ### Testing
 
 - `car_head_unit_test.dart` (new, integration) drives the example through the real
-  car surface on Android with `CarHeadUnitProbe`: root tabs, a list, search, a pick
+  car surface on Android and iOS with `CarHeadUnitProbe`: root tabs, a list, search, a pick
   reaching the provider, the empty-library message at connect, and the tabs coming
   back after `refreshCarContent()` with no reconnect. `CarHeadUnitProbeTest`,
   `MediaBrowserClientTest` and `FlureadiumPluginCarProbeTest` (Robolectric, debug
   unit tests) and `car_head_unit_probe_test.dart` and `wait_for_test.dart` (Dart)
-  cover the probe itself.
+  cover the probe itself. On iOS it also checks the app-name title on the empty
+  root, the Siri cell on the Search tab and Now Playing after a pick.
+  `CarPlaySessionTests` and `CarHeadUnitProbeTests` (XCTest) cover the session and
+  the iOS probe.
 - `PluginMediaServiceEmptyRootTest` (new) runs the empty root through the real
   service session on `EmptyRootServiceRig`. The rig reads the platform
   `PlaybackStateCompat` the way Android Auto does: a legacy `MediaBrowserCompat` binds
