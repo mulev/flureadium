@@ -153,7 +153,7 @@ void main() {
       );
 
       Flureadium().registerCarContentProvider(
-        StubCarContentProvider(),
+        StubCarContentProvider(emptyLibrary: false),
         strings: StubCarContentProvider.strings,
       );
       final tabs = (await nativeCall('rootTabs')) as List;

@@ -27,6 +27,7 @@ import 'error_handling_test.dart' as error_handling;
 import 'pdf_test.dart' as pdf;
 import 'webpub_test.dart' as webpub;
 import 'car_transport_test.dart' as car_transport;
+import 'car_head_unit_test.dart' as car_head_unit;
 import 'text_locator_test.dart' as text_locator;
 import 'tap_test.dart' as tap;
 import 'edge_strip_tap_test.dart' as edge_strip_tap;
@@ -47,6 +48,7 @@ void main() {
   error_handling.main();
   webpub.main();
   car_transport.main();
+  car_head_unit.main();
   text_locator.main();
   tap.main();
   edge_strip_tap.main();
