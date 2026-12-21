@@ -100,6 +100,17 @@
   could show different text from the root. It now uses the strings the root was
   built with.
 
+### Features
+
+- **Car testing library for integration tests (debug builds only).**
+  `package:flureadium/car_testing.dart` adds `CarHeadUnitProbe`, which drives the
+  app's car surface the way a head unit does, the `CarScreen`, `CarRow` and
+  `CarPlayback` readings, and a `waitFor` polling helper. On Android the probe is a
+  legacy `MediaBrowserCompat` client of the app's own media service, compiled only
+  into `debug` builds. `FlureadiumPlugin` finds it by class name, so other build
+  types, custom ones included, compile without it. `androidx.media:media` is a
+  debug-only dependency.
+
 ### Refactoring
 
 - Removed `NodeBrowseTree.statusItem`, the internal Kotlin builder for the old
@@ -108,6 +119,13 @@
 
 ### Example App
 
+- `CarStubApplication` starts `carMain` by library URI
+  (`package:flureadium_example/main.dart`), so the car engine also boots when a
+  test file is the root library under `flutter test`.
+- The car stub switches to an empty library while the file
+  `flureadium_car_stub_empty` exists in the temp directory, and appends every pick
+  to `flureadium_car_stub_played` there. Both engines share that directory, so an
+  integration test can control and observe the car engine's stub.
 - `CarPlaySceneDelegate` calls `CarTemplateRenderer.refresh()` when it receives
   `.flureadiumCarContentShouldRefresh`, so the example's CarPlay scene follows
   `refreshCarContent()` the way a host's scene should.
@@ -127,6 +145,13 @@
 
 ### Testing
 
+- `car_head_unit_test.dart` (new, integration) drives the example through the real
+  car surface on Android with `CarHeadUnitProbe`: root tabs, a list, search, a pick
+  reaching the provider, the empty-library message at connect, and the tabs coming
+  back after `refreshCarContent()` with no reconnect. `CarHeadUnitProbeTest`,
+  `MediaBrowserClientTest` and `FlureadiumPluginCarProbeTest` (Robolectric, debug
+  unit tests) and `car_head_unit_probe_test.dart` and `wait_for_test.dart` (Dart)
+  cover the probe itself.
 - `PluginMediaServiceEmptyRootTest` (new) runs the empty root through the real
   service session on `EmptyRootServiceRig`. The rig reads the platform
   `PlaybackStateCompat` the way Android Auto does: a legacy `MediaBrowserCompat` binds

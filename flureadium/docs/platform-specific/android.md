@@ -115,6 +115,37 @@ The plugin also declares `PluginMediaService` with an intent filter that adverti
 
 > Android Auto validates the media app before showing it. If the app does not appear, check the merged manifest (in the build output) for the `com.google.android.gms.car.application` meta-data, confirm the media service is exported, and confirm its intent-filter advertises the `android.media.browse.MediaBrowserService` action Android Auto scans for.
 
+**Testing the car surface without a head unit (debug builds):**
+
+`package:flureadium/car_testing.dart` gives integration tests a head-unit stand-in, `CarHeadUnitProbe`:
+
+```dart
+import 'package:flureadium/car_testing.dart';
+
+const probe = CarHeadUnitProbe();
+await probe.connect();
+final screen = await waitFor(probe.screen, (s) => s.tabs.isNotEmpty);
+final rows = await probe.items('library');
+await probe.play(rows.last.id);
+await probe.disconnect();
+```
+
+On Android the probe binds the app's own media browser service with a legacy `MediaBrowserCompat` client and keeps a subscription on the root, as Android Auto does. Every call goes through `PluginMediaService`, the session callback and the host's car engine. Nothing is faked. What it reports:
+
+- `CarScreen.title` is always `null`, because Android Auto draws no title supplied by the app.
+- `CarScreen.message` is the session's error message while the state is `STATE_ERROR`, otherwise `null`. That is the text Android Auto shows full screen for an empty library.
+- `CarScreen.tabs` are the titles of the root's children, in order.
+- `CarPlayback.playing` means `STATE_PLAYING`. `positionMs` runs on from the last position update while playing, the way a head unit's clock does. `title` is the session metadata's title. `nowPlayingShown` is true when there is a title and the state is playing, paused or buffering.
+
+Two things the host has to do:
+
+- Start the car engine by library URI: `DartEntrypoint(bundlePath, "package:my_app/main.dart", "carMain")`. Under `flutter test integration_test/<file>.dart` the root library is the test file, so a bare `carMain` lookup fails with "Could not resolve main entrypoint function" and the car engine never runs.
+- Import the library that declares `carMain` from the test file, so the test build contains it.
+
+The probe exists only in `debug` builds. `FlureadiumPlugin` looks up `dev.mulev.flureadium.testing.CarProbePlugin` by name, and only `src/debug` declares it, so profile, release and any custom build type get no probe, and they compile without one. `androidx.media:media`, which the probe uses, is a `debugImplementation` dependency for the same reason. In those builds every probe call throws `MissingPluginException`.
+
+The probe cannot check what the head unit draws: whether the app is listed in the launcher, what happens after a force-stop, or how text fits on the screen. Those still need the DHU.
+
 ## Implementation Details
 
 ### Decoration Payload Decoding
@@ -186,6 +217,15 @@ android/src/main/kotlin/dev/mulev/flureadium/
     ├── NavigatorTapForwarder.kt     # Readium InputListener → logical-pixel taps
     ├── PdfNavigator.kt              # PDF navigation controller
     └── VisualLocatorSubscription.kt # Throttled locator reporting for all three
+```
+
+Debug builds only (see [Testing the car surface without a head unit](#6-android-auto-optional)):
+
+```
+android/src/debug/kotlin/dev/mulev/flureadium/testing/
+├── CarProbePlugin.kt      # Registers the car probe channel; FlureadiumPlugin finds it by name
+├── CarHeadUnitProbe.kt    # Answers probe calls as CarScreen / CarRow / CarPlayback maps
+└── MediaBrowserClient.kt  # Legacy MediaBrowserCompat client of the app's own media service
 ```
 
 ### Plugin Lifecycle
