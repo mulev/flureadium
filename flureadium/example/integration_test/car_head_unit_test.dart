@@ -89,10 +89,6 @@ void main() {
           // CarPlay titles the status root with the app's name, so the status
           // copy shows once (fablum-oylc.28).
           expect(screen.title, 'Flutter Readium');
-          expect(
-            screen.title,
-            isNot(StubCarContentProvider.strings.emptyRootTitle),
-          );
         }
       },
     );

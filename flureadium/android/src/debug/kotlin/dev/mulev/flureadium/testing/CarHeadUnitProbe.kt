@@ -6,6 +6,7 @@ import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +48,12 @@ class CarHeadUnitProbe(private val client: MediaBrowserClient) : MethodChannel.M
                 }
             } catch (e: CarProbeError) {
                 result.error(e.code, e.message, null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything else would reach the main thread's uncaught handler,
+                // kill the app under test and leave the Dart call hanging.
+                result.error("probe-failed", e.toString(), null)
             }
         }
     }

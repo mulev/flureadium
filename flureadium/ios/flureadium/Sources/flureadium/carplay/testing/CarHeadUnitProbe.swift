@@ -26,6 +26,9 @@ public final class CarHeadUnitProbe {
   private let makeContent: (FlutterBinaryMessenger) -> CarPlayContentBridging
   private let connectTimeout: TimeInterval
   private var connection: Connection?
+  /// Bumped by every disconnect, so a slow connect that a later disconnect or
+  /// connect replaced stands down.
+  private var generation = 0
 
   /// Registers the probe's channel on [registrar]'s engine, the app engine the
   /// integration test runs on.
@@ -70,6 +73,7 @@ public final class CarHeadUnitProbe {
 
   private func connect(_ result: @escaping FlutterResult) {
     disconnect()
+    let attempt = generation
     guard let messenger = CarPlaySession.engineMessenger?() else {
       return result(FlutterError(
         code: "connect-failed", message: "CarPlaySession.engineMessenger is not set.", details: nil))
@@ -83,12 +87,20 @@ public final class CarHeadUnitProbe {
       replied = true
       result($0)
     }
-    let failed = FlutterError(
-      code: "connect-failed", message: "The car engine did not answer in time.", details: nil)
-    DispatchQueue.main.asyncAfter(deadline: .now() + connectTimeout) { reply(failed) }
+    // A failed connect leaves no session behind, unless a later connect has
+    // already replaced it.
+    let fail = { [weak self] (message: String) in
+      guard !replied else { return }
+      if self?.generation == attempt { self?.disconnect() }
+      reply(FlutterError(code: "connect-failed", message: message, details: nil))
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + connectTimeout) {
+      fail("The car engine did not answer in time.")
+    }
     awaitStrings(content, until: Date().addingTimeInterval(connectTimeout)) { [weak self] strings in
       guard let self, !replied else { return }
-      guard let strings else { return reply(failed) }
+      guard attempt == self.generation else { return fail("A later connect replaced this one.") }
+      guard let strings else { return fail("The car engine did not answer in time.") }
       let controller = RecordingInterfaceController()
       let session = CarPlaySession(makeBridge: { _ in content }) {
         controller.renderer(bridge: $0, fallbackStrings: strings, isKeyboardAvailable: { false })
@@ -114,7 +126,9 @@ public final class CarHeadUnitProbe {
     }
   }
 
+  /// Ends the connection, and any connect still waiting for the car engine.
   private func disconnect() {
+    generation += 1
     connection?.session.disconnect()
     connection = nil
   }

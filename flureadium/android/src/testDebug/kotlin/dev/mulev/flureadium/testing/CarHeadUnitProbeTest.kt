@@ -112,6 +112,16 @@ internal class CarHeadUnitProbeTest {
     }
 
     @Test
+    fun onMethodCall_unexpectedFailure_answersProbeFailed() {
+        val probe = CarHeadUnitProbe(MediaBrowserClient(RuntimeEnvironment.getApplication()))
+        val result = mock(MethodChannel.Result::class.java)
+        // No "id": a caller bug, which must reach Dart instead of crashing the app.
+        probe.onMethodCall(MethodCall("items", null), result)
+        shadowOf(Looper.getMainLooper()).idle()
+        verify(result).error(eq("probe-failed"), anyString(), isNull())
+    }
+
+    @Test
     fun onMethodCall_unknown_answersNotImplemented() {
         val probe = CarHeadUnitProbe(MediaBrowserClient(RuntimeEnvironment.getApplication()))
         val result = mock(MethodChannel.Result::class.java)

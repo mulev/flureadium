@@ -12,6 +12,8 @@ private final class HeldChildrenBridge: CarPlayContentBridging {
   let inner: StubCarPlayContentBridge
   /// When set, `strings` never replies, like a channel whose engine never ran.
   var holdStrings = false
+  /// When set, `rootTabs` never replies, so the first live root never lands.
+  var holdRootTabs = false
   private var held: [() -> Void] = []
 
   init(_ inner: StubCarPlayContentBridge) { self.inner = inner }
@@ -26,7 +28,9 @@ private final class HeldChildrenBridge: CarPlayContentBridging {
     held.append { self.inner.children(of: nodeId, completion) }
   }
 
-  func rootTabs(_ completion: @escaping ([CarTab]) -> Void) { inner.rootTabs(completion) }
+  func rootTabs(_ completion: @escaping ([CarTab]) -> Void) {
+    if !holdRootTabs { inner.rootTabs(completion) }
+  }
   func search(_ query: String, _ completion: @escaping ([CarBrowseNode]) -> Void) {
     inner.search(query, completion)
   }
@@ -133,6 +137,39 @@ final class CarHeadUnitProbeTests: XCTestCase {
     let silent = HeldChildrenBridge(stub)
     silent.holdStrings = true
     XCTAssertEqual(errorCode(reply(probe(silent, connectTimeout: 0.3), "connect")), "connect-failed")
+  }
+
+  /// A connect that gives up must not leave a session answering `screen`.
+  func testAConnectThatTimesOutLeavesNoSession() {
+    let held = HeldChildrenBridge(stub)
+    held.holdRootTabs = true
+    let probe = probe(held, connectTimeout: 0.3)
+    XCTAssertEqual(errorCode(reply(probe, "connect")), "connect-failed")
+    XCTAssertEqual(errorCode(reply(probe, "screen")), "not-connected")
+  }
+
+  /// A slow connect that a later one replaced stands down instead of
+  /// installing its own session over the newer one.
+  func testASecondConnectReplacesASlowFirstOne() {
+    stub.stubStrings = nil
+    let probe = probe()
+    let first = expectation(description: "first connect")
+    let second = expectation(description: "second connect")
+    var firstValue: Any?
+    var secondValue: Any? = "unset"
+    probe.handle(FlutterMethodCall(methodName: "connect", arguments: nil)) {
+      firstValue = $0
+      first.fulfill()
+    }
+    probe.handle(FlutterMethodCall(methodName: "connect", arguments: nil)) {
+      secondValue = $0
+      second.fulfill()
+    }
+    stub.stubStrings = carStrings()
+    wait(for: [first, second], timeout: asyncTimeout)
+    XCTAssertEqual(errorCode(firstValue), "connect-failed")
+    XCTAssertNil(secondValue)
+    XCTAssertEqual((reply(probe, "screen") as? [String: Any])?["tabs"] as? [String], ["Library"])
   }
 
   func testConnectOverTheChannelBridgeShowsTheLiveTabs() {
