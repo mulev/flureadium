@@ -233,8 +233,13 @@ What still needs the simulator or a car: the CarPlay launcher, a force-quit app,
 
 ```
 ios/Sources/flureadium/
-├── FlureadiumPlugin.swift       # Plugin registration
-├── ReadiumReaderViewFactory.swift # Platform view factory
+├── FlureadiumPlugin.swift       # Plugin registration, event channels, method dispatch
+├── FlureadiumPlugin+Publication.swift # Publication open, load, close and content calls
+├── FlureadiumPlugin+PublicationLoading.swift # Loading, opening and closing a publication
+├── FlureadiumPlugin+Tts.swift   # Text-to-speech and decoration-style calls
+├── FlureadiumPlugin+Playback.swift # Transport and navigation calls
+├── FlureadiumPlugin+Audio.swift # Audiobook calls
+├── ReadiumReaderViewFactory.swift # Platform view factory; claims the reader events for its engine
 ├── ReadiumReaderView.swift      # EPUB reader view
 ├── PdfReaderView.swift          # PDF reader view
 ├── ImageReaderView.swift        # CBZ / DIVINA reader view
@@ -253,6 +258,16 @@ ios/Sources/flureadium/
 ├── PageThumbnailExtractor.swift # Downscaled JPEG thumbnails for image resources
 └── utils/UIViewPinning.swift    # Adds a subview pinned to its parent's four edges
 ```
+
+**Which engine gets the reader's events.** Reader views send `reader-status`,
+`text-locator` and `error` through one plugin instance, `FlureadiumPlugin.shared`.
+A host registers flureadium on every engine it runs, including a headless car
+engine (`CarPlayEngine` in the example and in fablum), so the instance that owns
+those channels has to be the one whose Dart shows the reader. The first engine
+to register takes it, and `ReadiumReaderViewFactory` claims it for its own
+engine each time it builds a view. A car engine that boots later, at a CarPlay
+connect or a Siri request, therefore cannot take the phone reader's events away.
+`FlureadiumPluginEngineOwnershipTests` covers both orders.
 
 `ReadiumReaderView` no longer reads channel arguments itself. Every call the
 EPUB reader receives goes through `EpubReaderCommand(call)` first, which turns

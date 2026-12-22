@@ -2,6 +2,20 @@
 
 ### Bug Fixes
 
+- **iOS: a CarPlay car engine no longer takes the phone reader's events.**
+  `FlureadiumPlugin.shared`, through which every reader view sends
+  `reader-status`, `text-locator` and `error`, was set by whichever engine
+  registered flureadium last. A host's headless car engine registers it too, so
+  once CarPlay connected (or a Siri request booted the car engine), the phone
+  reader's position and status went to the car engine, where no Dart listens.
+  The first engine to register now keeps it, and the engine that builds a reader
+  view claims it.
+- **iOS: a closed audiobook no longer stays in Now Playing as playing.** Closing
+  the publication disposed the audio navigator without clearing
+  `MPNowPlayingInfoCenter`, so the lock screen and CarPlay's Now Playing kept the
+  book's title with a running rate after it stopped, for example when the book
+  playing in the car was deleted on the phone. The TTS navigator already cleared
+  it; the audio navigator now does too.
 - **Android Auto shows the host's empty-library message as a full-screen error.**
   When the host's `CarContentProvider` returned no root tabs, the browse root got a
   single status row carrying `emptyRootTitle` and `emptyRootSubtitle`. The row could
@@ -123,6 +137,11 @@
 
 ### Refactoring
 
+- `FlureadiumPlugin.swift` (833 lines, most of it one method-call switch) is split
+  by domain into `FlureadiumPlugin+Publication`, `+PublicationLoading`, `+Tts`,
+  `+Playback` and `+Audio`; `handle(_:result:)` now dispatches on the method
+  name. Case bodies moved unchanged. The unused static `registrar` and the unused
+  `clearNowPlaying()` on the plugin are gone.
 - Removed `NodeBrowseTree.statusItem`, the internal Kotlin builder for the old
   Android status row. Nothing calls it any more, and it was never part of the Dart
   API.
@@ -165,8 +184,10 @@
   back after `refreshCarContent()` with no reconnect. `CarHeadUnitProbeTest`,
   `MediaBrowserClientTest` and `FlureadiumPluginCarProbeTest` (Robolectric, debug
   unit tests) and `car_head_unit_probe_test.dart` and `wait_for_test.dart` (Dart)
-  cover the probe itself. On iOS it also checks the app-name title on the empty
-  root, the Siri cell on the Search tab and Now Playing after a pick.
+  cover the probe itself. On iOS the integration test also checks the app-name
+  title on the empty root, the Siri cell on the Search tab and Now Playing after a
+  pick. `FlureadiumPluginEngineOwnershipTests` (XCTest) covers which engine owns
+  the reader's event channels.
   `CarPlaySessionTests` and `CarHeadUnitProbeTests` (XCTest) cover the session and
   the iOS probe.
 - `PluginMediaServiceEmptyRootTest` (new) runs the empty root through the real
