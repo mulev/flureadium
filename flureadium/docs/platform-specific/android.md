@@ -168,8 +168,9 @@ Browse and search content come from the host's registered `CarContentProvider` (
 - Android Auto picks its first screen only when it connects. A session already in `STATE_ERROR` opens straight on the full-screen message. An error that arrives later leaves the head unit on an empty browse list that says "No items", with the message behind the now-playing button. The car engine takes seconds to answer, so `PluginMediaService.onCreate` sets the error before it builds the session, from `CarRootMemory` (SharedPreferences `dev.mulev.flureadium.car_root`):
   - The car path records every root outcome (empty with its message, or content).
   - The `refreshCarContent` route marks the record stale, because it means the host's library changed.
+  - The host can say its library is empty with Dart `reportCarLibraryEmpty(true)`. `CarLibraryHintHandler` stores that on the `dev.mulev.flureadium/car_library` channel. Until the next car root outcome replaces it, the hint wins over everything below: the service opens on the fallback resource, or on the last recorded message when no meta-data is declared, even with a stale record or after an update.
   - With nothing recorded, a fresh install (`firstInstallTime == lastUpdateTime`) uses the string resource that the `dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE` manifest meta-data names.
-  - A stale record, recorded content, or an updated app with no record sets nothing at startup.
+  - With no host hint set, a stale record, recorded content, or an updated app with no record sets nothing at startup.
 - Two cases list nothing instead of failing. One is no strings yet: the car engine has not answered, which is a cold start, not an empty library. The other is an open publication: a null root would cover a book the user can still resume, and the error would take away its play/pause. The error clears when the root returns tabs, on `refreshCarContent` once the host has tabs (even after Android Auto has disconnected), and when a publication opens. Closing the publication re-notifies the root, so Android Auto queries it again and an empty library shows its message again.
 - Search is first-class on Android Auto: `onSearch`/`onGetSearchResult` run `search(query)` on the provider and return matching nodes, with no OS-version caveat.
 - A `siri`-kind node (the iOS Siri assistant marker) is dropped from the Android tree. Android Auto has no browse-row voice affordance (voice input there is Google Assistant), so rendering it would leave a dead row.
@@ -186,6 +187,7 @@ The mapping and the source are kept free of Android Auto and service state so th
 - `car/NodeBrowseTree.kt` — maps car nodes/tabs to media3 `MediaItem`s
 - `car/EmptyRootState.kt` — reports, restores and clears the empty-library error on the browse placeholder player
 - `car/CarRootMemory.kt` — remembers the last root outcome across processes and picks the startup message
+- `car/CarLibraryHintHandler.kt` — stores the host's `reportCarLibraryEmpty` hint in `CarRootMemory`
 - `car/FlureadiumCarEngine.kt` — app-scoped holder the host publishes its car source into
 - `AudiobookBrowseTree.kt` — maps the open audiobook's chapters to timeline indices for the chapter-pick seek
 - `PluginLibrarySessionCallback.kt` — `MediaLibrarySession.Callback` serving browse, search, and the seek

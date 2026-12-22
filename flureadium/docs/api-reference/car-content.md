@@ -73,7 +73,8 @@ await reportCarLibraryEmpty(await countCarPlayableBooks() == 0);
 ```
 
 Pass `false` when unsure. The next car root outcome replaces the hint. The call
-does nothing off Android, because CarPlay rebuilds its root live.
+does nothing off Android, because CarPlay rebuilds its root live, and nothing
+on web, including a browser on an Android phone.
 
 ## `CarContentProvider`
 
