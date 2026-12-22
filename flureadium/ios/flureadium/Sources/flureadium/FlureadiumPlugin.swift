@@ -28,8 +28,11 @@ public extension Notification.Name {
 
 public class FlureadiumPlugin: NSObject, FlutterPlugin, ReadiumShared.WarningLogger, TimebasedListener {
 
-  /// The registered plugin instance. Reader views route errors through this so
-  /// the `"error"` channel has a single, process-stable owner.
+  /// The instance whose engine shows the reader. Reader views send
+  /// `reader-status`, `text-locator` and `error` through it. The first engine to
+  /// register takes it, and the engine that builds a reader view claims it (see
+  /// `ReadiumReaderViewFactory.claimReaderEvents`), so a host's headless car
+  /// engine registering later cannot take the reader's events away.
   static weak var shared: FlureadiumPlugin?
 
   /// TTS Decoration style
@@ -91,10 +94,10 @@ public class FlureadiumPlugin: NSObject, FlutterPlugin, ReadiumShared.WarningLog
       })
 
     // Register reader view factory
-    let factory = ReadiumReaderViewFactory(registrar: registrar)
+    let factory = ReadiumReaderViewFactory(registrar: registrar, plugin: instance)
     registrar.register(factory, withId: readiumReaderViewType)
 
-    shared = instance
+    if shared == nil { shared = instance }
   }
 
   /// Forwards an error onto the plugin-owned `"error"` channel. Single send

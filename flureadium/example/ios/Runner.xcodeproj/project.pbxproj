@@ -50,6 +50,7 @@
 		CA90AC1234567890ABCDEFD2 /* CarTemplateRendererPickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */; };
 		CA90AC1234567890ABCDEFC2 /* CarTemplateRendererRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */; };
 		CA90AC1234567890ABCDEFE2 /* CarPlaySessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFE1 /* CarPlaySessionTests.swift */; };
+		D0E1A2B3C4D5E6F708192A3C /* FlureadiumPluginEngineOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E1A2B3C4D5E6F708192A3B /* FlureadiumPluginEngineOwnershipTests.swift */; };
 		CA90AC1234567890ABCDEFF2 /* CarHeadUnitProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFF1 /* CarHeadUnitProbeTests.swift */; };
 		DDBBCC0011223344AABBCC02 /* CarPlayContentBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */; };
 		DDBBCC0011223344AABBCC04 /* ScrollModeNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */; };
@@ -128,6 +129,7 @@
 		CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarTemplateRendererPickTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarTemplateRendererRefreshTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFE1 /* CarPlaySessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySessionTests.swift; sourceTree = "<group>"; };
+		D0E1A2B3C4D5E6F708192A3B /* FlureadiumPluginEngineOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlureadiumPluginEngineOwnershipTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFF1 /* CarHeadUnitProbeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarHeadUnitProbeTests.swift; sourceTree = "<group>"; };
 		DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayContentBridgeTests.swift; sourceTree = "<group>"; };
 		DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollModeNavigationTests.swift; sourceTree = "<group>"; };
@@ -251,6 +253,7 @@
 				CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */,
 				CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */,
 				CA90AC1234567890ABCDEFE1 /* CarPlaySessionTests.swift */,
+				D0E1A2B3C4D5E6F708192A3B /* FlureadiumPluginEngineOwnershipTests.swift */,
 				CA90AC1234567890ABCDEFF1 /* CarHeadUnitProbeTests.swift */,
 				DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */,
 				DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */,
@@ -581,6 +584,7 @@
 				CA90AC1234567890ABCDEFD2 /* CarTemplateRendererPickTests.swift in Sources */,
 				CA90AC1234567890ABCDEFC2 /* CarTemplateRendererRefreshTests.swift in Sources */,
 				CA90AC1234567890ABCDEFE2 /* CarPlaySessionTests.swift in Sources */,
+				D0E1A2B3C4D5E6F708192A3C /* FlureadiumPluginEngineOwnershipTests.swift in Sources */,
 				CA90AC1234567890ABCDEFF2 /* CarHeadUnitProbeTests.swift in Sources */,
 				DDBBCC0011223344AABBCC02 /* CarPlayContentBridgeTests.swift in Sources */,
 				DDBBCC0011223344AABBCC04 /* ScrollModeNavigationTests.swift in Sources */,

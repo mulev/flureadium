@@ -5,10 +5,20 @@ import ReadiumShared
 
 class ReadiumReaderViewFactory: NSObject, @preconcurrency FlutterPlatformViewFactory {
     private weak var registrar: FlutterPluginRegistrar?
+    /// The flureadium instance of the engine this factory builds views for.
+    private weak var plugin: FlureadiumPlugin?
 
-  init(registrar: FlutterPluginRegistrar?) {
+  init(registrar: FlutterPluginRegistrar?, plugin: FlureadiumPlugin?) {
     self.registrar = registrar
+    self.plugin = plugin
     super.init()
+  }
+
+  /// Points the reader's event channels at this factory's engine. The engine
+  /// that builds reader views is the one whose Dart listens to them; a
+  /// headless car engine registers flureadium too, but never builds a view.
+  func claimReaderEvents() {
+    if let plugin { FlureadiumPlugin.shared = plugin }
   }
 
   @MainActor func create(
@@ -16,6 +26,7 @@ class ReadiumReaderViewFactory: NSObject, @preconcurrency FlutterPlatformViewFac
         viewIdentifier viewId: Int64,
         arguments args: Any?
     ) -> FlutterPlatformView {
+        claimReaderEvents()
         if let publication = getCurrentPublication() {
             switch readerViewKind(for: publication) {
             case .pdf:
