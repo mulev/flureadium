@@ -1,6 +1,7 @@
 import XCTest
 import AVFoundation
 import Combine
+import MediaPlayer
 import ReadiumShared
 import ReadiumNavigator
 @testable import flureadium
@@ -142,6 +143,47 @@ final class FlutterAudioNavigatorTests: XCTestCase {
             "dispose() is teardown, not end-of-book — it must not emit any timebased state")
         XCTAssertFalse(mock.stateChanges.contains { $0.state == .ended },
             "dispose() must not emit a phantom .ended; only shouldPlayNext at the last resource may emit .ended")
+    }
+
+    /// A closed audiobook must leave nothing on the lock screen or in CarPlay's
+    /// Now Playing: `closePublication()` disposes the navigator, and stale info
+    /// kept reporting rate 1.0 for a book that no longer plays (fablum-0wxs).
+    func testDisposeClearsNowPlaying() {
+        let saved = MPNowPlayingInfoCenter.default().nowPlayingInfo
+        defer { MPNowPlayingInfoCenter.default().nowPlayingInfo = saved }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: "First Chapter",
+            MPNowPlayingInfoPropertyPlaybackRate: 1.0,
+        ]
+        let (nav, _) = makeNavigator(readingOrderCount: 3)
+        nav._nowPlayingUpdater.setupNowPlayingInfo()
+
+        nav.dispose()
+
+        let info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+        XCTAssertNil(info[MPMediaItemPropertyTitle])
+        XCTAssertNil(info[MPNowPlayingInfoPropertyPlaybackRate])
+    }
+
+    /// Now Playing is one record per process. A navigator that is not the one
+    /// showing in it (an older session's late teardown, or another engine's
+    /// navigator) must not blank the book that is playing.
+    func testDisposeOfANavigatorNotShowingInNowPlayingLeavesIt() {
+        let saved = MPNowPlayingInfoCenter.default().nowPlayingInfo
+        defer { MPNowPlayingInfoCenter.default().nowPlayingInfo = saved }
+        let (playing, _) = makeNavigator(readingOrderCount: 3)
+        let (other, _) = makeNavigator(readingOrderCount: 3)
+        playing._nowPlayingUpdater.setupNowPlayingInfo()
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: "First Chapter",
+            MPNowPlayingInfoPropertyPlaybackRate: 1.0,
+        ]
+
+        other.dispose()
+
+        let info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+        XCTAssertNotNil(info[MPMediaItemPropertyTitle])
+        playing.dispose()
     }
 
     // MARK: - Locator listener still fires

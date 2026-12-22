@@ -16,6 +16,11 @@ public class NowPlayingInfoUpdater {
   internal var publication: Publication
   internal var lastReportedChapterNo: Int?
   private var coverSub: Set<AnyCancellable> = []
+  /// The updater whose book Now Playing shows. Now Playing is one record for
+  /// the whole process, shared by every engine's navigator, so only its owner
+  /// may clear it: a late dispose of an older or other navigator must not
+  /// blank the book that is playing now.
+  private static weak var owner: NowPlayingInfoUpdater?
 
   lazy var fallbackChapterTitle: LocalizedString = LocalizedString.localized([
     "en": "Chapter",
@@ -40,12 +45,13 @@ public class NowPlayingInfoUpdater {
     self.infoType = infoType
 
     Task {
-      // TODO: Should we limit cover size here?
+      // The cover is used at its stored size.
       cover = try? await publication.cover().get()
     }
   }
 
   public func setupNowPlayingInfo() {
+    Self.owner = self
     let nowPlaying = NowPlayingInfo.shared
 
     // Initial publication metadata.
@@ -88,8 +94,10 @@ public class NowPlayingInfoUpdater {
   }
 
   public func clearNowPlaying() {
-    NowPlayingInfo.shared.clear()
     coverSub.forEach { $0.cancel() }
+    guard Self.owner === self else { return }
+    Self.owner = nil
+    NowPlayingInfo.shared.clear()
   }
 
   public func updateChapterNo(_ chapterNo: Int?) {
