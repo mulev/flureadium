@@ -35,6 +35,23 @@ void main() {
     ]);
   });
 
+  test('only Android outside a browser reaches the media service', () {
+    // On web, defaultTargetPlatform follows the browser: Chrome on an Android
+    // phone reports android, and the web plugin has no car channel.
+    expect(
+      carLibraryHintApplies(isWeb: true, platform: TargetPlatform.android),
+      isFalse,
+    );
+    expect(
+      carLibraryHintApplies(isWeb: false, platform: TargetPlatform.android),
+      isTrue,
+    );
+    expect(
+      carLibraryHintApplies(isWeb: false, platform: TargetPlatform.iOS),
+      isFalse,
+    );
+  });
+
   test('on iOS, sends nothing: CarPlay rebuilds its root live', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
 

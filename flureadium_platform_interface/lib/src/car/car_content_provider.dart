@@ -48,8 +48,15 @@ const carLibraryHintChannel = MethodChannel('dev.mulev.flureadium/car_library');
 /// unsure. Call this after each library change, and once at startup, with a
 /// cheap answer (a row count, not the full car root). Pass `false` when unsure.
 ///
-/// Does nothing off Android: CarPlay rebuilds its root live.
+/// Does nothing off Android: CarPlay rebuilds its root live. Web, where
+/// `defaultTargetPlatform` follows the browser, has no car at all.
 Future<void> reportCarLibraryEmpty(bool isEmpty) async {
-  if (defaultTargetPlatform != TargetPlatform.android) return;
+  if (!carLibraryHintApplies()) return;
   await carLibraryHintChannel.invokeMethod<void>('setLibraryEmpty', isEmpty);
 }
+
+/// Whether [reportCarLibraryEmpty] reaches a media service. Exposed for tests,
+/// because a VM test cannot flip the compile-time `kIsWeb`.
+@visibleForTesting
+bool carLibraryHintApplies({bool isWeb = kIsWeb, TargetPlatform? platform}) =>
+    !isWeb && (platform ?? defaultTargetPlatform) == TargetPlatform.android;

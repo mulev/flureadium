@@ -1,2 +1,6 @@
-# stage=finalize conf=1770439631-2222 commit=b2f13c7 dirty=yes started=2026-12-22T03:11:20Z finished=2026-12-22T03:44:14Z finished_epoch=1797911055 rows=all
-all	PASS	2026-12-22T03:44:14Z	  ✅ ALL RUN SUITES PASSED
+# stage=phase-exit conf=1770439631-2222 commit=b10067b dirty=yes started=2026-12-22T11:27:06Z finished=2026-12-22T11:42:39Z finished_epoch=1797939760 rows=static,static-plugin,static-plugin-canary,static-lints,suites
+static	PASS	2026-12-22T11:29:07Z	No issues found! (ran in 6.1s)
+static-plugin	PASS	2026-12-22T11:31:39Z	No issues found!
+static-plugin-canary	PASS	2026-12-22T11:32:47Z	flureadium_lints is wired up in all 3 packages
+static-lints	PASS	2026-12-22T11:32:54Z	No issues found!
+suites	PASS	2026-12-22T11:42:39Z	  ✅ ALL RUN SUITES PASSED
