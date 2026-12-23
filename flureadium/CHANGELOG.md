@@ -16,6 +16,16 @@
   book's title with a running rate after it stopped, for example when the book
   playing in the car was deleted on the phone. The TTS navigator already cleared
   it; the audio navigator now does too.
+- **iOS: CarPlay's Now Playing shows a playing book as playing.** Neither
+  navigator set `MPNowPlayingInfoCenter.playbackState`, so iOS inferred it from
+  the audio system. On the CarPlay simulator that inference stayed paused: a book
+  picked in the car played while Now Playing showed the play icon and a frozen
+  position, until a remote command such as tapping play. The audiobook and
+  read-aloud navigators now publish playing, paused or stopped with every state
+  change, and closing a book sets stopped. Only the navigator that last started
+  playback writes it, so a late callback from a closed book cannot change the
+  state of the one playing now. The car probe's `CarPlayback.playing` now reads
+  this state on iOS, the value the head unit uses, not the playback rate.
 - **Android Auto shows the host's empty-library message as a full-screen error.**
   When the host's `CarContentProvider` returned no root tabs, the browse root got a
   single status row carrying `emptyRootTitle` and `emptyRootSubtitle`. The row could

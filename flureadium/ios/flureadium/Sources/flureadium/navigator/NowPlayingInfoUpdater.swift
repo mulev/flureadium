@@ -83,6 +83,21 @@ public class NowPlayingInfoUpdater {
       elapsedTime: info.time,
       rate: speed,
     )
+    updatePlaybackState(info.state.asTimebasedState)
+  }
+
+  /// Publishes [state] as `MPNowPlayingInfoCenter.playbackState`, the value
+  /// CarPlay's Now Playing draws play/pause from. Left unset, iOS infers it from
+  /// the audio system, and on the CarPlay simulator it stays paused while the
+  /// book plays (fablum-oylc.32). Only the owner writes it.
+  public func updatePlaybackState(_ state: TimebasedState) {
+    guard Self.owner === self else { return }
+    let center = MPNowPlayingInfoCenter.default()
+    switch state {
+    case .playing, .loading: center.playbackState = .playing
+    case .paused: center.playbackState = .paused
+    case .ended, .failure: center.playbackState = .stopped
+    }
   }
 
   public func updatePlaybackPosition(duration: Double?, elapsedTime: Double?, speed: Double?) {
@@ -98,6 +113,7 @@ public class NowPlayingInfoUpdater {
     guard Self.owner === self else { return }
     Self.owner = nil
     NowPlayingInfo.shared.clear()
+    MPNowPlayingInfoCenter.default().playbackState = .stopped
   }
 
   public func updateChapterNo(_ chapterNo: Int?) {

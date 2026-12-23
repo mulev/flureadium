@@ -70,6 +70,7 @@ final class CarHeadUnitProbeTests: XCTestCase {
   override func tearDown() {
     CarPlaySession.engineMessenger = savedMessenger
     MPNowPlayingInfoCenter.default().nowPlayingInfo = savedNowPlaying
+    MPNowPlayingInfoCenter.default().playbackState = .unknown
     super.tearDown()
   }
 
@@ -294,11 +295,24 @@ final class CarHeadUnitProbeTests: XCTestCase {
       MPNowPlayingInfoPropertyPlaybackRate: 1.0,
       MPNowPlayingInfoPropertyElapsedPlaybackTime: 12.5,
     ]
+    MPNowPlayingInfoCenter.default().playbackState = .playing
     let playback = reply(connected(), "playback") as? [String: Any]
     XCTAssertEqual(playback?["playing"] as? Bool, true)
     XCTAssertEqual(playback?["positionMs"] as? Int, 12500)
     XCTAssertEqual(playback?["title"] as? String, "Dune")
     XCTAssertEqual(playback?["nowPlayingShown"] as? Bool, false)
+  }
+
+  /// CarPlay draws play/pause from `playbackState`, not the info's rate: a
+  /// rate of 1.0 with no published state shows a paused player
+  /// (fablum-oylc.32).
+  func testPlayingFollowsPlaybackStateNotTheRate() {
+    MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPNowPlayingInfoPropertyPlaybackRate: 1.0]
+    let probe = connected()
+    for state in [MPNowPlayingPlaybackState.unknown, .paused, .stopped] {
+      MPNowPlayingInfoCenter.default().playbackState = state
+      XCTAssertEqual((reply(probe, "playback") as? [String: Any])?["playing"] as? Bool, false)
+    }
   }
 
   func testDisconnectIsIdempotentAndEndsTheConnection() {

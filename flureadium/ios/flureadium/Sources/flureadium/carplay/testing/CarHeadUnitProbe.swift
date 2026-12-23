@@ -171,11 +171,12 @@ public final class CarHeadUnitProbe {
   }
 
   private func playback(_ c: Connection) -> [String: Any] {
-    let info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-    let rate = info[MPNowPlayingInfoPropertyPlaybackRate] as? Double ?? 0
+    let center = MPNowPlayingInfoCenter.default()
+    let info = center.nowPlayingInfo ?? [:]
     let elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double ?? 0
     return [
-      "playing": rate > 0,
+      // CarPlay draws play/pause from the published state, not the rate.
+      "playing": center.playbackState == .playing,
       "positionMs": Int(elapsed * 1000),
       "title": orNull(info[MPMediaItemPropertyTitle] as? String),
       "nowPlayingShown": c.controller.nowPlayingShown,

@@ -256,6 +256,7 @@ public class FlutterTTSNavigator: FlutterTimebasedNavigator, PublicationSpeechSy
       self.nowPlayingUpdater.clearNowPlaying()
     }
 
+    nowPlayingUpdater.updatePlaybackState(state.asTimebasedState)
     let state = ReadiumTimebasedState(state: state.asTimebasedState, currentLocator: playingUtterance)
     self.listener?.timebasedNavigator(self, didChangeState: state)
   }
