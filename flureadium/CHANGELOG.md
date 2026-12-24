@@ -188,6 +188,13 @@
 
 ### Testing
 
+- **No integration test uses the internet.** `webpub_test.dart` opened the
+  Moby-Dick manifest on readium.org, so it failed whenever that host was slow or
+  unreachable from the device. "Open WebPub" in the example now opens a bundled
+  two-chapter WebPub that the example serves over loopback (`WebPubFixtureServer`),
+  or from its own origin on web, and the test passes with the device offline. The
+  `network` tag, its CI exclusion and the runner's Android DNS pre-flight existed
+  only for that test and are gone; CI excludes `native` alone.
 - `car_head_unit_test.dart` (new, integration) drives the example through the real
   car surface on Android and iOS with `CarHeadUnitProbe`: root tabs, a list, search, a pick
   reaching the provider, the empty-library message at connect, and the tabs coming

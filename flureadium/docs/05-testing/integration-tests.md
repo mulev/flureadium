@@ -31,8 +31,7 @@ that, so a new test file is picked up by default.
 
 | Tag | Means | Excluded by |
 |---|---|---|
-| `native` | Needs a real audio or TTS engine | Android CI |
-| `network` | Needs the public internet | Android CI |
+| `native` | Needs a real audio or TTS engine | CI (Android and iOS) |
 
 Tags go on the test (or on a per-file wrapper around `testWidgets`), **not** as
 a library-level `@Tags` annotation. An annotation only reaches the runner when
@@ -437,38 +436,9 @@ check that it needs no internet.
   a cold-booted or wiped emulator doesn't report an empty voice list. If voices
   are still empty, install the engine's voice data (Settings → System →
   Languages & input → Text-to-speech output).
-- Working name resolution **on the device**, for the `network`-tagged tests. The
-  runner opens a TCP connection to `readium.org:443` by name over `adb shell`
-  before the Android leg and refuses to start when that fails, because a dead
-  resolver turns every one of those tests red at once and the result reads like
-  a plugin defect. That has already happened once: a 100% WebPub open failure
-  was filed as a code bug on the strength of it (flureadium-9m3e).
-
-  The emulator copies the host's resolver list when it boots. An IPv6-first list
-  can leave it holding a server it has no route to, and then the guest resolves
-  nothing while raw IPv4 TCP keeps working: `nc 185.199.110.153 80` returns a
-  response from GitHub on a machine where no hostname resolves at all.
-
-  **`ping` settles nothing either way.** The virtual router forwards all
-  outbound TCP and UDP but ["might not support other protocols, such as ICMP,
-  which is used for `ping`"](https://developer.android.com/studio/run/emulator-networking-address),
-  so a failed ping is the documented normal state of a healthy emulator. Reading
-  one as evidence of a dead network is what produced the misdiagnosis above.
-
-  Give the AVD its own resolver:
-
-  ```sh
-  # The AVD directory name can differ from the AVD name:
-  # Medium_Phone_API_33 lives in Medium_Phone_2.avd
-  echo 'commandLineOptions=-dns-server 8.8.8.8,8.8.4.4' \
-    >> ~/.android/avd/<avd-dir>.avd/user-settings.ini
-
-  # or, per launch
-  emulator -avd <name> -dns-server 8.8.8.8,8.8.4.4
-
-  # then confirm
-  adb -s emulator-5554 shell dumpsys connectivity | grep -o 'DnsAddresses: \[[^]]*\]'
-  ```
+- No internet. No test reaches a public host: the WebPub case opens a fixture
+  the example serves over loopback, so a device with Wi-Fi and mobile data off
+  runs the whole suite.
 
 ### iOS
 - Flutter SDK (stable channel)
@@ -483,8 +453,6 @@ check that it needs no internet.
 ## Test Runner Script
 
 `scripts/run_integration_tests.sh` runs all three platforms from a single command — sequentially by default, or with the two device legs at the same time under [`--parallel`](#running-android-and-ios-at-once). It continues after failures and writes logs to a gitignored `test_logs/` directory.
-
-One thing it does not continue past: a device prerequisite it can check up front. If the Android device cannot resolve `readium.org`, the run stops before anything is installed and prints the `-dns-server` fix, rather than spending twenty minutes producing a red suite whose cause is the machine. The check runs only when the Android leg runs. Pass `--skip-android`, or attach no Android device at all, and it never fires. iOS needs no equivalent: the simulator uses the host's networking stack directly instead of a copy of its resolver list.
 
 > To run this suite together with the Dart unit and native suites in one command, use the [God-Tier Test Runner](all-tests.md).
 
@@ -697,12 +665,12 @@ flutter test integration_test/epub_test.dart -d <device-id>
 CI runs the full test matrix on every push and pull request to `main`:
 
 - **`test.yml`** — Dart unit tests for all three packages (`flutter test`), the Android Kotlin/Robolectric suite (`:flureadium:testDebugUnitTest`, JVM — no emulator), and the iOS Swift/XCTest suite (`RunnerTests` via `xcodebuild test` on a simulator).
-- **`integration-test.yml`** — the integration suites on real emulators/simulators: Android (`all_tests.dart` with `--exclude-tags "native || network"` on an API-33 emulator), iOS (`all_tests.dart` on a booted simulator, no exclusions), and Web (`all_tests_web.dart` via `flutter drive`). Runs on push and PRs, plus on demand via `workflow_dispatch`.
+- **`integration-test.yml`** — the integration suites on real emulators/simulators: Android (`all_tests.dart` with `--exclude-tags "native"` on an API-33 emulator), iOS (`all_tests.dart` on a booted simulator, the same exclusion), and Web (`all_tests_web.dart` via `flutter drive`). Runs on push and PRs, plus on demand via `workflow_dispatch`.
 - **`build-android.yml` / `build-ios.yml` / `build-web.yml`** — compile-only build verification of the example app.
 
-Android CI drops the `native` and `network` tags because GitHub-hosted emulators have no audio or TTS engine and no route to the public internet. Those tests still run on the iOS leg and locally via `scripts/run_integration_tests.sh` — so a green Android CI run says nothing about them. The web bundle (`all_tests_web.dart`) runs the launch smoke test live and bundles `epub_tts_web_test.dart` with its tests skipped in-file until the web-reader TTS plumbing lands (tracked in [Web Platform](../platform-specific/web.md)).
+CI drops the `native` tag because hosted runners have no reliable audio or TTS engine. Those tests run locally via `scripts/run_integration_tests.sh` — so a green CI run says nothing about them. There is no tag for the internet: no test may need it. The web bundle (`all_tests_web.dart`) runs the launch smoke test live and bundles `epub_tts_web_test.dart` with its tests skipped in-file until the web-reader TTS plumbing lands (tracked in [Web Platform](../platform-specific/web.md)).
 
-The three tags in use — `native`, `network` and `web` — are declared in `example/dart_test.yaml`. Declaring a tag selects nothing; it only tells the runner the tag is intentional. A tag used in a test but missing from that file makes every device run print `Tags were used that weren't specified in dart_test.yaml` followed by a line per tagged test, which is 28 lines of noise on top of the suite output. Add a new tag there in the same run that introduces it.
+The two tags in use — `native` and `web` — are declared in `example/dart_test.yaml`. Declaring a tag selects nothing; it only tells the runner the tag is intentional. A tag used in a test but missing from that file makes every device run print `Tags were used that weren't specified in dart_test.yaml` followed by a line per tagged test, which is 28 lines of noise on top of the suite output. Add a new tag there in the same run that introduces it.
 
 ### When the iOS job stalls before any test runs
 
