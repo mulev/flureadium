@@ -17,7 +17,7 @@ Integration tests run the example app on a real device or simulator and assert w
 | `cbz_test.dart` | Android, iOS | CBZ auto-opens, navigation works, `goToLocator` reaches an image page, `extractPageThumbnail` returns JPEG bytes/null as appropriate |
 | `pdf_test.dart` | Android, iOS | A PDF opens and the reader reports `ready`, a locator names the PDF resource, `goRight` moves the reported page to a later one, and the page stays put when nothing asks it to move. The page number comes from the locator pulled off the reader: the locator pushed on the stream reports `progression` 0.0 on every page of a PDF, so it cannot witness a page turn |
 | `divina_test.dart` | Android, iOS | DIVINA auto-opens, `ReadiumReaderWidget` present, left/right navigation works |
-| `webpub_test.dart` | Android, iOS (`network`) | A remote WebPub manifest opens: the open-generation counter moves past its pre-tap value, `open-error` is empty, and the publication on screen is the manifest's own — `urn:isbn:9780000000001`, checked by identifier because the manifest and the bundled EPUB fixture are both titled "Moby-Dick". See [An assertion that cannot fail proves nothing](#an-assertion-that-cannot-fail-proves-nothing) |
+| `webpub_test.dart` | Android, iOS | A WebPub opens through its manifest URL, served by the example's loopback `WebPubFixtureServer` from `example/assets/webpub/`: the open-generation counter moves past its pre-tap value, `open-error` is empty, and the publication on screen is the manifest's own — `urn:flureadium:fixture:webpub`, checked by identifier because the fixture and the bundled EPUB are both titled "Moby-Dick". No test touches the public internet. See [An assertion that cannot fail proves nothing](#an-assertion-that-cannot-fail-proves-nothing) |
 | `error_handling_test.dart` | Android, iOS | A corrupted file and a missing file both raise `ReadiumException`, and (Android only) a failed native enable reports `error` instead of killing the app — see [Forcing a reader failure](#forcing-a-reader-failure) |
 | `tap_test.dart` | Android | A content tap is reported once through `onTap` with a position, a hyperlink tap navigates and reports nothing, a plain page in the same book does report, and a publication swap rebinds the listener. Android only, and reflowable only — see [What a synthesized tap can reach](#what-a-synthesized-tap-can-reach) |
 | `edge_strip_tap_test.dart` | Android | With `enableEdgeTapNavigation: false` and `enableSwipeNavigation: true`, a tap 22 dp inside either edge strip reaches `onTap`, with a centre tap first as the control. The config is sent before the reader mounts, so the case also covers the replay that carries it to a reader that did not exist yet. It pumps its own widget tree rather than the example app, because the app never calls `setNavigationConfig`. Android only, and reflowable only, for the same two reasons as `tap_test.dart` |
@@ -400,13 +400,18 @@ and each covers a hole the other two leave:
 | `publication-identifier` | *which* publication finished | any other open, including a reopen of the fixture |
 | `open-error` empty | the open reported nothing | a failure surfacing as "found 0 widgets" |
 
-The identifier is what the WebPub case turns on. The remote manifest and
-`moby_dick.epub` are both titled "Moby-Dick", so no assertion about the title
-can separate them. `urn:isbn:9780000000001` against
-`http://www.gutenberg.org/2701` can. That value lives in a third-party manifest
-this repo does not control, so if readium.org edits it the test fails with both
-values in the message. Re-fetch the manifest before concluding the plugin
-regressed.
+The identifier is what the WebPub case turns on. The WebPub fixture and
+`moby_dick.epub` are both titled "Moby-Dick" on purpose, so no assertion about
+the title can separate them. `urn:flureadium:fixture:webpub` against
+`http://www.gutenberg.org/2701` can.
+
+The fixture server answers the way readium.org does, and two details are load
+bearing on Android. The manifest goes out with a `Content-Length`: Readium
+identifies a manifest by reading it whole, which it does only when the length
+is known, so a chunked response opens as "format not supported". And the
+`self` link is rewritten to the absolute URL at serve time, because Readium
+resolves the reading order against it and rejects a relative one. On web the
+fixture comes from the app's own origin (`assets/assets/webpub/manifest.json`).
 
 [Every suite opens the publication it asserts about](#every-suite-opens-the-publication-it-asserts-about)
 is the same lesson from the other side: there, a wait is answered by the
@@ -418,7 +423,9 @@ None of this counts until someone has watched the assertion fail. Point
 `_openWebPub` at a host under `.invalid` — reserved by RFC 2606, so it never
 resolves and the arm cannot go green by accident — and run the file on both
 platforms. Each reports `openWebPub: ReadiumException{…}` through `open-error`,
-naming the cause instead of counting widgets. Revert the URL afterwards.
+naming the cause instead of counting widgets. Revert the URL afterwards. The
+case passes with the device offline (Wi-Fi and mobile data off), which is the
+check that it needs no internet.
 
 ## Prerequisites
 
