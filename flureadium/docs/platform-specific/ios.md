@@ -390,8 +390,14 @@ once bytes load cleanly, an `AVPlayer` decode/status failure or a healthy-URL
 stall (a well-formed stream that stops progressing) is a KVO signal on Readium's
 private item and posts no notification. The NotificationCenter observers are the
 best-effort net for those cases and do not fire for every one. So a stall after a
-clean load may still show no `onErrorEvent`; a deterministic upstream hook for
-post-load failures is a tracked follow-up. Android has no such gap:
+clean load may still show no `onErrorEvent`. That includes an item that fails to
+become ready: when CoreMedia cannot build the render pipeline (seen as
+`-11800`/`-12746` on a simulator with a stale audio device), the item goes
+`.failed`, but the player keeps rate 1.0, so the book shows as playing at 0:00
+and stays silent. Readium 3.x never observes `AVPlayerItem.status`. Readium's
+4.0 line does: it pauses and calls `didFailToLoadResourceAt`, which flureadium
+already forwards. Until flureadium moves to it, this is an accepted limitation
+(fablum-x9gp). Android has no such gap:
 `ReadiumReader.onTimebasedPlaybackFailure` forwards every timebased failure.
 
 The `unreachable streamed audio surfaces an error event` integration test runs on
