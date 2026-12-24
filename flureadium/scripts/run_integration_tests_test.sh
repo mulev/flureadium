@@ -66,7 +66,10 @@ trap cleanup_test EXIT
 cat > "$WORK/bin/flutter" <<'STUB'
 #!/bin/bash
 if [ "${1:-}" = "devices" ]; then
-  echo "sdk gphone64 x86 64 • emulator-5554 • android-x64 • Android 14 (API 34) (emulator)"
+  # STUB_NO_ANDROID=1 hides the Android device, the environment-forced skip A4
+  # needs.
+  [ "${STUB_NO_ANDROID:-}" = "1" ] \
+    || echo "sdk gphone64 x86 64 • emulator-5554 • android-x64 • Android 14 (API 34) (emulator)"
   echo "iPhone 16 Pro • IOS1 • ios • com.apple.CoreSimulator.SimRuntime.iOS-18-0 (simulator)"
   exit 0
 fi
@@ -95,14 +98,11 @@ sleep 1
 exit 0
 STUB
 
-# `adb`: device state without a device. STUB_NO_NC=1 makes the
-# `adb -s <id> shell 'command -v nc'` probe fail, so ensure_android_dns returns
-# 1 and the Android leg is force-skipped — the environment-forced skip A4 needs.
+# `adb`: device state without a device. Any `nc` reaching it means the runner
+# probes a host, which it must not: no integration test needs the internet.
 cat > "$WORK/bin/adb" <<'STUB'
 #!/bin/bash
-if [ "${STUB_NO_NC:-}" = "1" ]; then
-  case "$*" in *"command -v nc"*) exit 1 ;; esac
-fi
+case "$*" in *" nc "*) printf '%s\n' "$*" >> "$STUB_LOG.adb-nc" ;; esac
 exit 0
 STUB
 
@@ -146,12 +146,16 @@ printf '#!/bin/bash\nexit 0\n' > "$WORK/bin/pkill"
 
 chmod +x "$WORK/bin"/*
 
-# Runs the runner with stub binaries and explicit device ids. $1.. = extra args.
+# The devices each run names. A4 drops the Android one so the runner has to
+# scan for it and find none.
+RUNNER_DEVICES=(--android-device AND1 --ios-device IOS1)
+
+# Runs the runner with stub binaries and RUNNER_DEVICES. $1.. = extra args.
 # Sets RUNNER_RC and LAST_LOG_DIR, and remembers the log dir the run created.
 run_runner() {
   : > "$STUB_LOG"
   ( cd "$PLUGIN_DIR" && PATH="$WORK/bin:$PATH" "$TARGET" \
-      --android-device AND1 --ios-device IOS1 "$@" ) > "$OUT" 2>&1
+      "${RUNNER_DEVICES[@]}" "$@" ) > "$OUT" 2>&1
   RUNNER_RC=$?
   # Strip ANSI first, then take the remainder of the line — never field 2.
   # `awk '{print $2}'` truncates at the first space, so a checkout under
@@ -215,7 +219,8 @@ fi
 unset STUB_FAIL_DEVICE
 
 # ── A4. An environment-forced skip fails the run and names the leg ────────────
-export STUB_NO_NC=1
+export STUB_NO_ANDROID=1
+RUNNER_DEVICES=(--ios-device IOS1)
 run_runner
 check "a forced Android skip exits 1" 1 "$RUNNER_RC"
 grep -q 'NOT RUN' "$OUT" && ok "the forced skip is reported as NOT RUN" \
@@ -228,7 +233,12 @@ grep -q 'test .*-d IOS1' "$STUB_LOG" \
 grep -q 'drive .*all_tests_web.dart' "$STUB_LOG" \
   && ok "Web still ran after the forced Android skip" \
   || bad "Web never ran after the forced Android skip"
-unset STUB_NO_NC
+unset STUB_NO_ANDROID
+RUNNER_DEVICES=(--android-device AND1 --ios-device IOS1)
+
+# ── A4b. No run probes a host: no integration test needs the internet ─────────
+[ ! -s "$STUB_LOG.adb-nc" ] && ok "the runner never probes a host from the device" \
+  || bad "the runner probed a host from the device: $(cat "$STUB_LOG.adb-nc")"
 
 # ── A5. The Web leg ran, against its own target ───────────────────────────────
 run_runner
