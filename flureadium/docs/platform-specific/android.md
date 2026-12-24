@@ -464,6 +464,8 @@ Uses Readium Kotlin Toolkit:
 - `TTS` and `MediaPlayer` for audio
 - `PdfiumNavigator` for PDF rendering (via Pdfium adapter)
 
+**Known limitation:** TTS start time grows with the square of the element count of the current resource. Readium's `HtmlResourceContentIterator` calls jsoup `Element.cssSelector()` for every element, and that call runs `parent().select(...)` per ancestor. On the emulator a 143 KB, 1,306-element chapter spent 16 s there before the first utterance. Readium Kotlin has no fix as of 3.4.0 (Swift fixed it in 3.9.0). flureadium does not fork the iterator.
+
 ### Audiobook End of Book
 
 When an audiobook reaches the end of its last resource, `AudiobookNavigator`
