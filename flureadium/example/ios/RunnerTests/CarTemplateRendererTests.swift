@@ -4,7 +4,7 @@ import XCTest
 @testable import flureadium
 
 @available(iOS 14.0, *)
-private final class StubCarPlayContentBridge: CarPlayContentBridging {
+final class StubCarPlayContentBridge: CarPlayContentBridging {
   var tabs: [CarTab] = []
   var childrenByNode: [String: [CarBrowseNode]] = [:]
   var stubStrings: CarContentStrings?
@@ -34,42 +34,45 @@ private final class StubCarPlayContentBridge: CarPlayContentBridging {
   func nowPlayingChapters(_ completion: @escaping ([CarBrowseNode]) -> Void) { completion([]) }
 }
 
+/// Status copy for the renderer tests; shared by both renderer test classes.
+func carStrings(
+  title: String = "Nothing to play yet",
+  subtitle: String = "Add books to see them here"
+) -> CarContentStrings {
+  CarContentStrings(
+    emptyRootTitle: title,
+    emptyRootSubtitle: subtitle,
+    voiceUnavailable: "Voice not installed",
+    offline: "Needs a connection")
+}
+
+/// A renderer on the injected seams; shared by both renderer test classes.
+@available(iOS 14.0, *)
+func makeCarRenderer(
+  bridge: CarPlayContentBridging,
+  fallback: CarContentStrings,
+  setRoot: @escaping (CPTemplate) -> Void = { _ in },
+  push: @escaping (CPTemplate) -> Void = { _ in },
+  isKeyboardAvailable: @escaping () -> Bool = { false }
+) -> CarTemplateRenderer {
+  CarTemplateRenderer(
+    bridge: bridge, fallbackStrings: fallback, setRoot: setRoot, push: push,
+    isKeyboardAvailable: isKeyboardAvailable)
+}
+
 @available(iOS 14.0, *)
 final class CarTemplateRendererTests: XCTestCase {
 
-  private func strings(
-    title: String = "Nothing to play yet",
-    subtitle: String = "Add books to see them here"
-  ) -> CarContentStrings {
-    CarContentStrings(
-      emptyRootTitle: title,
-      emptyRootSubtitle: subtitle,
-      voiceUnavailable: "Voice not installed",
-      offline: "Needs a connection")
-  }
-
-  private func makeRenderer(
-    bridge: CarPlayContentBridging,
-    fallback: CarContentStrings,
-    setRoot: @escaping (CPTemplate) -> Void = { _ in },
-    push: @escaping (CPTemplate) -> Void = { _ in },
-    isKeyboardAvailable: @escaping () -> Bool = { false }
-  ) -> CarTemplateRenderer {
-    CarTemplateRenderer(
-      bridge: bridge, fallbackStrings: fallback, setRoot: setRoot, push: push,
-      isKeyboardAvailable: isKeyboardAvailable)
-  }
-
   func testRootTabsBuildTabBarWithOneTemplatePerTab() {
     let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = strings()
+    bridge.stubStrings = carStrings()
     bridge.tabs = [
       CarTab(id: "continue", title: "Continue", iconName: "play.circle"),
       CarTab(id: "library", title: "Library"),
       CarTab(id: "search", title: "Search", iconName: "magnifyingglass"),
     ]
     var root: CPTemplate?
-    let renderer = makeRenderer(bridge: bridge, fallback: strings(), setRoot: { root = $0 })
+    let renderer = makeCarRenderer(bridge: bridge, fallback: carStrings(), setRoot: { root = $0 })
 
     renderer.presentRoot()
 
@@ -85,11 +88,11 @@ final class CarTemplateRendererTests: XCTestCase {
 
   func testEmptyTabShowsStatusPlaceholderFromLiveStrings() {
     let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = strings(title: "Live empty", subtitle: "Live subtitle")
+    bridge.stubStrings = carStrings(title: "Live empty", subtitle: "Live subtitle")
     bridge.tabs = [CarTab(id: "search", title: "Search")]
     // No children registered for "search" → the tab is empty.
     var root: CPTemplate?
-    let renderer = makeRenderer(bridge: bridge, fallback: strings(), setRoot: { root = $0 })
+    let renderer = makeCarRenderer(bridge: bridge, fallback: carStrings(), setRoot: { root = $0 })
 
     renderer.presentRoot()
 
@@ -102,10 +105,10 @@ final class CarTemplateRendererTests: XCTestCase {
   func testEmptyRootShowsStatusPlaceholderFromLiveStrings() {
     let bridge = StubCarPlayContentBridge()
     bridge.tabs = []
-    bridge.stubStrings = strings(title: "Live empty", subtitle: "Live subtitle")
+    bridge.stubStrings = carStrings(title: "Live empty", subtitle: "Live subtitle")
     var root: CPTemplate?
-    let renderer = makeRenderer(
-      bridge: bridge, fallback: strings(title: "Fallback"), setRoot: { root = $0 })
+    let renderer = makeCarRenderer(
+      bridge: bridge, fallback: carStrings(title: "Fallback"), setRoot: { root = $0 })
 
     renderer.presentRoot()
 
@@ -120,9 +123,9 @@ final class CarTemplateRendererTests: XCTestCase {
     bridge.tabs = []
     bridge.stubStrings = nil  // no provider registered yet
     var lastRoot: CPTemplate?
-    let renderer = makeRenderer(
+    let renderer = makeCarRenderer(
       bridge: bridge,
-      fallback: strings(title: "Fallback empty", subtitle: "Fallback subtitle"),
+      fallback: carStrings(title: "Fallback empty", subtitle: "Fallback subtitle"),
       setRoot: { lastRoot = $0 })
 
     renderer.presentRoot()
@@ -136,8 +139,9 @@ final class CarTemplateRendererTests: XCTestCase {
   func testPresentRootSetsAStatusRootSynchronouslyBeforeAsyncAnswers() {
     let bridge = SuspendingBridge()
     var setRootCount = 0
-    let renderer = makeRenderer(
-      bridge: bridge, fallback: strings(title: "Loading state"), setRoot: { _ in setRootCount += 1 })
+    let renderer = makeCarRenderer(
+      bridge: bridge, fallback: carStrings(title: "Loading state"),
+      setRoot: { _ in setRootCount += 1 })
 
     renderer.presentRoot()  // bridge never calls its completions
 
@@ -151,7 +155,7 @@ final class CarTemplateRendererTests: XCTestCase {
       CarBrowseNode(id: "b2", title: "Book 2", kind: .audiobook, isPlayable: true),
     ]
     var pushed: CPTemplate?
-    let renderer = makeRenderer(bridge: bridge, fallback: strings(), push: { pushed = $0 })
+    let renderer = makeCarRenderer(bridge: bridge, fallback: carStrings(), push: { pushed = $0 })
 
     renderer.pushChildren(of: "library")
 
@@ -160,15 +164,34 @@ final class CarTemplateRendererTests: XCTestCase {
     XCTAssertEqual((list?.sections.first?.items.first as? CPListItem)?.text, "Book 1")
   }
 
+  func testPushedEmptyListShowsLiveStringsOnceApplied() {
+    let bridge = StubCarPlayContentBridge()
+    bridge.stubStrings = carStrings(title: "Live empty", subtitle: "Live subtitle")
+    bridge.tabs = [CarTab(id: "library", title: "Library")]
+    var pushed: CPTemplate?
+    let renderer = makeCarRenderer(
+      bridge: bridge,
+      fallback: carStrings(title: "Fallback empty", subtitle: "Fallback subtitle"),
+      push: { pushed = $0 })
+
+    renderer.presentRoot()
+    renderer.pushChildren(of: "genre:empty")  // no children → the empty view shows
+
+    let list = pushed as? CPListTemplate
+    XCTAssertTrue(list?.sections.isEmpty ?? false)
+    XCTAssertEqual(list?.emptyViewTitleVariants, ["Live empty"])
+    XCTAssertEqual(list?.emptyViewSubtitleVariants, ["Live subtitle"])
+  }
+
   func testSelectingPlayableRowForwardsToBridge() {
     let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = strings()
+    bridge.stubStrings = carStrings()
     bridge.tabs = [CarTab(id: "library", title: "Library")]
     bridge.childrenByNode["library"] = [
       CarBrowseNode(id: "book:7", title: "Book 7", kind: .audiobook, isPlayable: true)
     ]
     var root: CPTemplate?
-    let renderer = makeRenderer(bridge: bridge, fallback: strings(), setRoot: { root = $0 })
+    let renderer = makeCarRenderer(bridge: bridge, fallback: carStrings(), setRoot: { root = $0 })
 
     renderer.presentRoot()
     let list = (root as? CPTabBarTemplate)?.templates.first as? CPListTemplate
@@ -180,7 +203,7 @@ final class CarTemplateRendererTests: XCTestCase {
 
   func testSelectingContainerRowPushesChildren() {
     let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = strings()
+    bridge.stubStrings = carStrings()
     bridge.tabs = [CarTab(id: "library", title: "Library")]
     bridge.childrenByNode["library"] = [
       CarBrowseNode(id: "genre:sci-fi", title: "Sci-Fi", kind: .container)
@@ -190,8 +213,8 @@ final class CarTemplateRendererTests: XCTestCase {
     ]
     var root: CPTemplate?
     var pushed: CPTemplate?
-    let renderer = makeRenderer(
-      bridge: bridge, fallback: strings(), setRoot: { root = $0 }, push: { pushed = $0 })
+    let renderer = makeCarRenderer(
+      bridge: bridge, fallback: carStrings(), setRoot: { root = $0 }, push: { pushed = $0 })
 
     renderer.presentRoot()
     let list = (root as? CPTabBarTemplate)?.templates.first as? CPListTemplate
@@ -205,13 +228,13 @@ final class CarTemplateRendererTests: XCTestCase {
 
   func testSearchTabWithSiriNodeInstallsAssistantCellButNoTypedRowPreIOS27() {
     let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = strings()
+    bridge.stubStrings = carStrings()
     bridge.tabs = [CarTab(id: "search", title: "Search")]
     bridge.childrenByNode["search"] = [
       CarBrowseNode(id: "siri", title: "Ask Siri", kind: .siri)
     ]
     var root: CPTemplate?
-    let renderer = makeRenderer(bridge: bridge, fallback: strings(), setRoot: { root = $0 })
+    let renderer = makeCarRenderer(bridge: bridge, fallback: carStrings(), setRoot: { root = $0 })
 
     renderer.presentRoot()
 
@@ -238,14 +261,14 @@ final class CarTemplateRendererTests: XCTestCase {
       isKeyboardAvailable: @escaping () -> Bool, push: @escaping (CPTemplate) -> Void = { _ in }
     ) -> CPListTemplate? {
       let bridge = StubCarPlayContentBridge()
-      bridge.stubStrings = strings()
+      bridge.stubStrings = carStrings()
       bridge.tabs = [CarTab(id: "search", title: "Search")]
       bridge.childrenByNode["search"] = [
         CarBrowseNode(id: "siri", title: "Ask Siri", kind: .siri)
       ]
       var root: CPTemplate?
-      let renderer = makeRenderer(
-        bridge: bridge, fallback: strings(), setRoot: { root = $0 }, push: push,
+      let renderer = makeCarRenderer(
+        bridge: bridge, fallback: carStrings(), setRoot: { root = $0 }, push: push,
         isKeyboardAvailable: isKeyboardAvailable)
       renderer.presentRoot()
       return (root as? CPTabBarTemplate)?.templates.first as? CPListTemplate
@@ -276,77 +299,6 @@ final class CarTemplateRendererTests: XCTestCase {
     XCTAssertNil(
       pushedAfterDisable,
       "a stale typed-search row does not present search once the keyboard is disabled")
-  }
-
-  func testRefreshRefetchesRetainedTabTemplateFromNewChildren() {
-    let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = strings()
-    bridge.tabs = [CarTab(id: "library", title: "Library")]
-    bridge.childrenByNode["library"] = [
-      CarBrowseNode(id: "b1", title: "Book 1", kind: .audiobook, isPlayable: true)
-    ]
-    var root: CPTemplate?
-    let renderer = makeRenderer(bridge: bridge, fallback: strings(), setRoot: { root = $0 })
-
-    renderer.presentRoot()
-    let libraryTab = (root as? CPTabBarTemplate)?.templates.first as? CPListTemplate
-    XCTAssertEqual(libraryTab?.sections.first?.items.count, 1)
-
-    // The library changes: a second book is added.
-    bridge.childrenByNode["library"] = [
-      CarBrowseNode(id: "b1", title: "Book 1", kind: .audiobook, isPlayable: true),
-      CarBrowseNode(id: "b2", title: "Book 2", kind: .audiobook, isPlayable: true),
-    ]
-    renderer.refresh()
-
-    XCTAssertEqual(
-      libraryTab?.sections.first?.items.count, 2,
-      "refresh repaints the retained tab template from the re-fetched children")
-    XCTAssertEqual(
-      (libraryTab?.sections.first?.items.last as? CPListItem)?.text, "Book 2")
-  }
-
-  func testRefreshBeforePresentRootIsANoOp() {
-    let bridge = StubCarPlayContentBridge()
-    bridge.tabs = [CarTab(id: "library", title: "Library")]
-    bridge.childrenByNode["library"] = [
-      CarBrowseNode(id: "b1", title: "Book 1", kind: .audiobook, isPlayable: true)
-    ]
-    let renderer = makeRenderer(bridge: bridge, fallback: strings())
-
-    // No presentRoot(): nothing is retained, so refresh fetches nothing and does not crash.
-    renderer.refresh()
-
-    XCTAssertTrue(
-      bridge.requestedChildren.isEmpty,
-      "refresh is a no-op before the root tab templates are built")
-  }
-
-  func testRefreshClearsStaleSiriAssistantCellWhenSiriNodeGone() {
-    let bridge = StubCarPlayContentBridge()
-    bridge.stubStrings = strings()
-    bridge.tabs = [CarTab(id: "search", title: "Search")]
-    bridge.childrenByNode["search"] = [
-      CarBrowseNode(id: "siri", title: "Ask Siri", kind: .siri)
-    ]
-    var root: CPTemplate?
-    let renderer = makeRenderer(bridge: bridge, fallback: strings(), setRoot: { root = $0 })
-
-    renderer.presentRoot()
-    let searchTab = (root as? CPTabBarTemplate)?.templates.first as? CPListTemplate
-    if #available(iOS 15.0, *) {
-      XCTAssertNotNil(searchTab?.assistantCellConfiguration)
-    }
-
-    // The provider stops offering the Siri cell on the next fetch.
-    bridge.childrenByNode["search"] = []
-    renderer.refresh()
-
-    if #available(iOS 15.0, *) {
-      XCTAssertNil(
-        searchTab?.assistantCellConfiguration,
-        "refresh clears the assistant cell when the refreshed children drop the siri node")
-    }
   }
 
 }

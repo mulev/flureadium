@@ -169,8 +169,10 @@ cleanly, an `AVPlayer` decode/status error or a healthy-URL stall (a well-formed
 stream that stops progressing) is a KVO signal on Readium's private `AVPlayer`
 that posts no notification. The NotificationCenter observers are a best-effort net
 for those and do not fire for every one. **So for a post-load failure, do not
-rely on an error event — the player may simply stall.** A deterministic upstream
-hook for that case is tracked as a follow-up.
+rely on an error event — the player may simply stall.** That covers an item that
+fails to become ready, which shows as playing at 0:00 with no sound. Readium 3.x
+does not observe `AVPlayerItem.status`. Its 4.0 line does, and reports the failure
+through `didFailToLoadResourceAt`, which flureadium already forwards.
 
 Android forwards every timebased failure. Coverage:
 `ReadiumReaderTimebasedErrorTest` (Android unit) verifies the forwarding;

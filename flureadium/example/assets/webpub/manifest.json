@@ -1,0 +1,17 @@
+{
+  "@context": "https://readium.org/webpub-manifest/context.jsonld",
+  "metadata": {
+    "@type": "http://schema.org/Book",
+    "identifier": "urn:flureadium:fixture:webpub",
+    "title": "Moby-Dick",
+    "author": "Herman Melville",
+    "language": "en"
+  },
+  "links": [
+    { "rel": "self", "href": "manifest.json", "type": "application/webpub+json" }
+  ],
+  "readingOrder": [
+    { "href": "chapter_1.html", "type": "text/html", "title": "Loomings" },
+    { "href": "chapter_2.html", "type": "text/html", "title": "The Carpet-Bag" }
+  ]
+}

@@ -2,13 +2,16 @@ package dev.mulev.flureadium
 
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -16,7 +19,9 @@ import dev.mulev.flureadium.car.CarBrowseNode
 import dev.mulev.flureadium.car.CarContentSource
 import dev.mulev.flureadium.car.CarContentStrings
 import dev.mulev.flureadium.car.CarNodeKind
+import dev.mulev.flureadium.car.CarRootMemory
 import dev.mulev.flureadium.car.CarTab
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.runner.RunWith
@@ -29,17 +34,19 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Metadata
 import org.readium.r2.shared.publication.Publication
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
  * Covers the generalized Android Auto glue in [PluginLibrarySessionCallback]:
  * serving the browse tree and search from a [CarContentSource] (not a single
- * publication), showing a status row on an empty tree, forwarding a library-node
- * pick to the provider, and still seeking the open audiobook when a chapter is
- * picked.
+ * publication), failing the root on an empty library (and only then), forwarding
+ * a library-node pick to the provider, and still seeking the open audiobook when
+ * a chapter is picked.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -80,6 +87,16 @@ internal class PluginLibrarySessionCallbackTest {
         }
     }
 
+    private fun strings() = CarContentStrings(
+        emptyRootTitle = "Nothing to play yet",
+        emptyRootSubtitle = "Add books to see them here",
+        voiceUnavailable = "This voice is not installed",
+        offline = "This book needs a connection",
+    )
+
+    /** Android Auto shows two lines at most, so the message is the subtitle alone. */
+    private val message = "Add books to see them here"
+
     private fun node(id: String, title: String, kind: CarNodeKind = CarNodeKind.audiobook, playable: Boolean = true) =
         CarBrowseNode(
             id = id,
@@ -91,13 +108,6 @@ internal class PluginLibrarySessionCallbackTest {
             progress = null,
             isNowPlaying = false,
         )
-
-    private fun strings() = CarContentStrings(
-        emptyRootTitle = "Nothing to play yet",
-        emptyRootSubtitle = "Add books to see them here",
-        voiceUnavailable = "This voice is not installed",
-        offline = "This book needs a connection",
-    )
 
     private fun publicationWith(chapterTitles: List<String?>): Publication {
         val publication = mock(Publication::class.java)
@@ -121,10 +131,19 @@ internal class PluginLibrarySessionCallbackTest {
     ) = PluginLibrarySessionCallback(
         sourceProvider = { source },
         publicationProvider = { publication },
+        emptyRootState = EmptyRootState(idle, memory),
     )
 
-    private val session = mock(MediaLibrarySession::class.java)
+    private val idle = IdleBrowsePlayer(Looper.getMainLooper())
+    private val memory = CarRootMemory(RuntimeEnvironment.getApplication())
+    private val session = mock(MediaLibrarySession::class.java).also {
+        // No publication open: the session still has its idle browse player.
+        `when`(it.player).thenReturn(idle)
+    }
     private val browser = mock(MediaSession.ControllerInfo::class.java)
+
+    private fun rootChildren(source: CarContentSource) =
+        callback(source).onGetChildren(session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null).get()
 
     @Test
     fun commandButtons_exposeRewindForwardAndBookmark() {
@@ -170,7 +189,8 @@ internal class PluginLibrarySessionCallbackTest {
     }
 
     @Test
-    fun onGetChildren_ofRoot_returnsOneBrowsableItemPerTab() {
+    fun onGetChildren_ofRoot_returnsOneBrowsableItemPerTab_andClearsEmptyRootError() {
+        idle.setEmptyLibraryMessage(message)
         val source = StubCarContentSource(
             tabs = listOf(
                 CarTab("continue", "Continue", "play.circle"),
@@ -178,38 +198,34 @@ internal class PluginLibrarySessionCallbackTest {
             ),
         )
 
-        val children = callback(source).onGetChildren(
-            session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null,
-        ).get().value!!
+        val children = rootChildren(source).value!!
 
         assertEquals(2, children.size)
         assertEquals("continue", children[0].mediaId)
         assertEquals(true, children[0].mediaMetadata.isBrowsable)
+        assertNull(idle.playerError)
+        assertNull(memory.startupMessage(), "tabs are remembered as content")
     }
 
     @Test
-    fun onGetChildren_ofRoot_emptyTabsWithStrings_returnsStatusRow() {
-        val source = StubCarContentSource(tabs = emptyList(), stringsValue = strings())
+    fun onGetChildren_ofRoot_emptyTabsWithStrings_failsRootAndReportsMessage() {
+        val result = rootChildren(StubCarContentSource(stringsValue = strings()))
 
-        val children = callback(source).onGetChildren(
-            session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null,
-        ).get().value!!
-
-        assertEquals(1, children.size)
-        assertEquals("Nothing to play yet", children[0].mediaMetadata.title)
-        assertEquals(false, children[0].mediaMetadata.isPlayable)
-        assertEquals(false, children[0].mediaMetadata.isBrowsable)
+        assertEquals(SessionError.ERROR_SESSION_SETUP_REQUIRED, result.resultCode)
+        assertEquals(message, result.sessionError?.message)
+        assertEquals(PlaybackException.ERROR_CODE_SETUP_REQUIRED, idle.playerError?.errorCode)
+        assertEquals(message, idle.playerError?.message)
+        assertEquals(message, memory.startupMessage(), "the empty root is remembered for the next start")
     }
 
     @Test
-    fun onGetChildren_ofRoot_emptyTabsNoStrings_returnsEmpty() {
-        val source = StubCarContentSource(tabs = emptyList(), stringsValue = null)
+    fun onGetChildren_ofRoot_emptyTabsWithoutStrings_listsNothingAndSetsNoError() {
+        // Null strings mean the car engine has not answered yet, not an empty library.
+        val result = rootChildren(StubCarContentSource(stringsValue = null))
 
-        val children = callback(source).onGetChildren(
-            session, browser, NodeBrowseTree.ROOT_ID, 0, 100, null,
-        ).get().value!!
-
-        assertTrue(children.isEmpty())
+        assertEquals(LibraryResult.RESULT_SUCCESS, result.resultCode)
+        assertTrue(result.value!!.isEmpty())
+        assertNull(idle.playerError)
     }
 
     @Test

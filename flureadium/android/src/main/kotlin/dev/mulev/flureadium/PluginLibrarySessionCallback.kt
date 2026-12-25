@@ -9,6 +9,7 @@ import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.FutureCallback
@@ -16,6 +17,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dev.mulev.flureadium.car.CarContentSource
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.NodeBrowseTree
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +82,7 @@ enum class NotificationPlayerCustomCommandButton(
 class PluginLibrarySessionCallback(
     private val sourceProvider: () -> CarContentSource?,
     private val publicationProvider: () -> Publication?,
+    private val emptyRootState: EmptyRootState,
 ) : MediaLibrarySession.Callback {
 
     val commandButtons: List<CommandButton> =
@@ -160,42 +163,60 @@ class PluginLibrarySessionCallback(
         page: Int,
         pageSize: Int,
         params: LibraryParams?
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+        // media3 dispatches this only on a live session.
+        children(session, parentId, params) { true }
+
+    /** [isActive] gates the root's [EmptyRootState] side effects (see [notifySubscribedParents]). */
+    private fun children(
+        session: MediaLibrarySession,
+        parentId: String,
+        params: LibraryParams?,
+        isActive: () -> Boolean,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
         val source = sourceProvider() ?: return immediateItemList(emptyList(), params)
-        return if (parentId == NodeBrowseTree.ROOT_ID) {
-            rootChildren(source, params)
-        } else {
-            Futures.transform(
-                source.children(parentId),
-                { nodes -> itemListResult(NodeBrowseTree.nodeItems(nodes), params) },
-                MoreExecutors.directExecutor(),
-            )
-        }
+        if (parentId == NodeBrowseTree.ROOT_ID) return rootChildren(session, source, params, isActive)
+        return Futures.transform(
+            source.children(parentId),
+            { nodes -> itemListResult(NodeBrowseTree.nodeItems(nodes), params) },
+            MoreExecutors.directExecutor(),
+        )
     }
 
     /**
-     * The root's children are the provider's tabs. An empty tree shows a single
-     * non-selectable status row from the host's strings (so the head unit shows
-     * "nothing here" copy, not a blank screen), or nothing when no strings are
-     * registered.
+     * The root's children are the provider's tabs; tabs clear the empty-library
+     * error. No tabs, the host's strings, and no publication open (the session
+     * still has its [IdleBrowsePlayer]) mean the library is empty: the root fails
+     * with ERROR_SESSION_SETUP_REQUIRED (media3 hands Android Auto a null root) and
+     * [EmptyRootState] reports the host's message, which Android Auto shows
+     * full-screen. The message is the subtitle alone: Android Auto draws it in at
+     * most two lines, and a title line would cut the instruction off. Otherwise no
+     * tabs lists nothing: null strings mean the car engine has not answered yet,
+     * and a null root over an open publication would cover a book the user can
+     * still resume.
      */
     private fun rootChildren(
+        session: MediaLibrarySession,
         source: CarContentSource,
         params: LibraryParams?,
+        isActive: () -> Boolean,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
         Futures.transformAsync(
             source.rootTabs(),
             { tabs ->
                 if (!tabs.isNullOrEmpty()) {
-                    Futures.immediateFuture(itemListResult(NodeBrowseTree.tabItems(tabs), params))
+                    if (isActive()) emptyRootState.onTabs()
+                    immediateItemList(NodeBrowseTree.tabItems(tabs), params)
                 } else {
                     Futures.transform(
                         source.strings(),
                         { strings ->
-                            val items = strings?.let {
-                                listOf(NodeBrowseTree.statusItem(it.emptyRootTitle, it.emptyRootSubtitle))
-                            } ?: emptyList()
-                            itemListResult(items, params)
+                            if (strings == null || session.player !is IdleBrowsePlayer) {
+                                return@transform itemListResult(emptyList(), params)
+                            }
+                            val message = strings.emptyRootSubtitle
+                            if (isActive()) emptyRootState.report(message)
+                            LibraryResult.ofError(SessionError(SessionError.ERROR_SESSION_SETUP_REQUIRED, message))
                         },
                         MoreExecutors.directExecutor(),
                     )
@@ -237,7 +258,7 @@ class PluginLibrarySessionCallback(
         )
     }
 
-    /* --- Browse refresh: track subscribers, re-notify on refreshCarContent --- */
+    /* --- Browse refresh: track subscribers, re-notify on refreshBrowse --- */
 
     private data class Subscription(
         val controller: MediaSession.ControllerInfo,
@@ -260,7 +281,9 @@ class PluginLibrarySessionCallback(
             subscriptions.removeAll { it.controller == browser && it.parentId == parentId }
             subscriptions.add(Subscription(browser, parentId, params))
         }
-        return super.onSubscribe(session, browser, parentId, params)
+        // Not super: its default asks onGetItem, which this tree does not serve, and media3
+        // drops a rejected subscription, so notifyChildrenChanged would never reach the browser.
+        return Futures.immediateFuture(LibraryResult.ofVoid())
     }
 
     override fun onUnsubscribe(
@@ -285,13 +308,15 @@ class PluginLibrarySessionCallback(
 
     /**
      * Re-notifies each subscribed controller so Android Auto re-queries its
-     * parent. Invoked on `refreshCarContent`. The child count is taken from
-     * [onGetChildren] itself, so the notified count matches exactly what a
-     * re-query returns — including the empty-state status row and the dropped
-     * `siri` nodes. Each subscription is notified when its own count resolves,
-     * via the per-controller `notifyChildrenChanged` overload so every
-     * subscriber keeps its own [LibraryParams]. [isActive] is re-checked when each
-     * deferred count resolves, so a session released mid-refresh is not notified.
+     * parent. Invoked by [PluginMediaService.refreshBrowse]. The child count is taken from
+     * [children], the path [onGetChildren] serves, so the notified count matches
+     * exactly what a re-query returns: an empty root counts as zero, whether it
+     * fails or lists nothing, and dropped `siri` nodes are not counted. Each subscription is
+     * notified when its own count resolves, via the per-controller
+     * `notifyChildrenChanged` overload so every subscriber keeps its own
+     * [LibraryParams]. [isActive] is re-checked when each
+     * deferred count resolves, so a session released mid-refresh is neither
+     * notified nor has its empty-library error reported or cleared.
      * Must run on the session's application (main) looper;
      * [PluginMediaService.refreshBrowse] posts it there.
      */
@@ -301,7 +326,7 @@ class PluginLibrarySessionCallback(
         current.forEach { sub ->
             val countFuture: ListenableFuture<Int> =
                 Futures.transform(
-                    onGetChildren(session, sub.controller, sub.parentId, 0, Int.MAX_VALUE, sub.params),
+                    children(session, sub.parentId, sub.params, isActive),
                     { it?.value?.size ?: 0 },
                     MoreExecutors.directExecutor(),
                 )

@@ -99,6 +99,9 @@ public class FlutterAudioNavigator: FlutterTimebasedNavigator, AudioNavigatorDel
   }
 
   public func dispose() -> Void {
+    // A closed book must not stay on the lock screen or in CarPlay's Now
+    // Playing with a running rate, as the TTS navigator's dispose already does.
+    _nowPlayingUpdater.clearNowPlaying()
     self.removePlaybackFailureObservers()
     self._audioNavigator?.pause()
     self._audioNavigator?.delegate = nil

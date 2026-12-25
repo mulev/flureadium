@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flureadium/flureadium.dart';
 
@@ -7,6 +9,29 @@ import 'package:flureadium/flureadium.dart';
 /// `dev.mulev.flureadium/car` channel round-trips. A real provider, backed by
 /// the host app's own library store, lives in the consuming app.
 class StubCarContentProvider extends CarContentProvider {
+  /// [emptyLibrary] pins the mode. Left null, the stub is empty when built with
+  /// `--dart-define=CAR_STUB_EMPTY=true` (Android Auto then shows its
+  /// full-screen error, CarPlay its status-only root) or while [emptyFlag]
+  /// exists.
+  StubCarContentProvider({bool? emptyLibrary}) : _emptyLibrary = emptyLibrary;
+
+  final bool? _emptyLibrary;
+
+  /// While this file exists the library is empty. It lives in the process's
+  /// temp directory, which the app engine and the headless car engine share,
+  /// so an integration test can switch the car engine's stub at runtime.
+  static File get emptyFlag =>
+      File('${Directory.systemTemp.path}/flureadium_car_stub_empty');
+
+  /// The node ids [play] received, one per line, readable from any engine.
+  static File get playedLog =>
+      File('${Directory.systemTemp.path}/flureadium_car_stub_played');
+
+  /// When true the stub returns no root tabs, the host's empty-library signal.
+  bool get emptyLibrary =>
+      _emptyLibrary ??
+      (const bool.fromEnvironment('CAR_STUB_EMPTY') || emptyFlag.existsSync());
+
   /// The host-owned, already-localized status copy the car renderer shows when
   /// the root is empty. The example is a demo host, so its copy is plain English.
   static final CarContentStrings strings = CarContentStrings(
@@ -17,11 +42,13 @@ class StubCarContentProvider extends CarContentProvider {
   );
 
   @override
-  Future<List<CarTab>> rootTabs() async => [
-    CarTab(id: 'continue', title: 'Continue', iconName: 'play.circle'),
-    CarTab(id: 'library', title: 'Library', iconName: 'books.vertical'),
-    CarTab(id: 'search', title: 'Search', iconName: 'magnifyingglass'),
-  ];
+  Future<List<CarTab>> rootTabs() async => emptyLibrary
+      ? const []
+      : [
+          CarTab(id: 'continue', title: 'Continue', iconName: 'play.circle'),
+          CarTab(id: 'library', title: 'Library', iconName: 'books.vertical'),
+          CarTab(id: 'search', title: 'Search', iconName: 'magnifyingglass'),
+        ];
 
   @override
   Future<List<CarBrowseNode>> children(String nodeId) async {
@@ -90,8 +117,12 @@ class StubCarContentProvider extends CarContentProvider {
 
   @override
   Future<void> play(String nodeId) async {
-    // STAGE-1 proves the tap→Dart round-trip; real playback is Phase 6.
     debugPrint('[carMain] play round-trip for node: $nodeId');
+    await playedLog.writeAsString(
+      '$nodeId\n',
+      mode: FileMode.append,
+      flush: true,
+    );
   }
 
   @override

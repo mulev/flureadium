@@ -6,19 +6,16 @@ import 'package:integration_test/integration_test.dart';
 import 'helpers/publication_latch.dart';
 import 'helpers/pump_until.dart';
 
-/// The remote manifest's own `metadata.identifier`. The remote publication and
-/// the bundled fixture are both titled "Moby-Dick", so the identifier is the
-/// only thing that tells them apart.
-const _webPubIdentifier = 'urn:isbn:9780000000001';
+/// The WebPub fixture's own `metadata.identifier` (`assets/webpub/manifest.json`).
+/// It and the EPUB the app opens at launch are both titled "Moby-Dick", so the
+/// identifier is the only thing that tells them apart.
+const _webPubIdentifier = 'urn:flureadium:fixture:webpub';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  // Fetches readium.org over the public internet, which GitHub-hosted Android
-  // emulators cannot reach. The tag is what CI selects on, so the requirement
-  // lives in the test that has it instead of in a list of file names. It sits
-  // on the test rather than a group because flutter_test's `group` drops
-  // `tags`.
+  // The manifest comes over HTTP from the example's loopback fixture server,
+  // so this covers the remote-manifest open path without the internet.
   testWidgets('opens the remote WebPub manifest, not the publication already '
       'on screen', (tester) async {
     app.main();
@@ -67,9 +64,9 @@ void main() {
       publicationIdentifier(tester),
       _webPubIdentifier,
       reason:
-          'the reader is showing a different publication — the bundled fixture '
+          'the reader is showing a different publication — the bundled EPUB '
           'reports http://www.gutenberg.org/2701',
     );
     expect(find.byType(ReadiumReaderWidget), findsOneWidget);
-  }, tags: 'network');
+  });
 }

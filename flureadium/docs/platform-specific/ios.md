@@ -122,6 +122,24 @@ Set `CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements` in the target's build 
 
 Adopting the scene lifecycle means `AppDelegate` no longer owns the window. The example app's `AppDelegate` migrates to scene-role routing and registers Flutter plugins against the implicit engine; the `SceneDelegate` owns the Flutter window scene and the `CarPlaySceneDelegate` owns the CarPlay scene. Mirror this split in your host app. The CarPlay scene answers browse/play over its own app-scoped headless `FlutterEngine` (see [CarPlay library browse](#carplay-library-browse) below), separate from the window scene's engine, so it works even when no reader UI is alive.
 
+**Scene delegate and car engine.** `CarPlaySession` runs one CarPlay connection: it builds the channel bridge on the host's car engine, presents the root, and repaints it on `refreshCarContent()`. The host wires it in three places:
+
+```swift
+// AppDelegate, application(_:didFinishLaunchingWithOptions:)
+CarPlaySession.engineMessenger = { CarPlayEngine.shared.messenger() }
+
+// CarPlaySceneDelegate, didConnect
+session = CarPlaySession(interfaceController: interfaceController,
+                         fallbackStrings: Self.fallbackStrings,
+                         isKeyboardAvailable: { /* from CPSessionConfiguration */ })
+session?.connect()
+
+// CarPlaySceneDelegate, didDisconnectInterfaceController
+session?.disconnect()
+```
+
+With no `engineMessenger` set, CarPlay shows the fallback status root instead of crashing. Start the car engine with an explicit library, `engine.run(withEntrypoint: "carMain", libraryURI: "package:<app>/main.dart")`. Under `flutter test integration_test/…` the root library is the test file, so a bare `carMain` lookup finds nothing and the car engine never runs.
+
 **Background audio.** CarPlay playback also needs the `audio` background mode from step 3.
 
 **Testing in the simulator:**
@@ -138,23 +156,28 @@ Adopting the scene lifecycle means `AppDelegate` no longer owns the window. The 
 
 The CarPlay scene renders a host's library as CarPlay templates and routes selections back to the host over a method channel. The host answers browse, search, and play through a `CarContentProvider`; flureadium owns the rendering, the host owns the content.
 
-- `CarTemplateRenderer` turns the node tree into templates: a `CPTabBarTemplate` of the root tabs, a `CPListTemplate` per tab, and child lists pushed on navigation. It sets a status root synchronously and fills each list asynchronously (`updateSections`) as the provider answers, so a cold connect is never blank. When the root has no tabs it shows a status-only empty view built from the host's `CarContentStrings`.
+- `CarTemplateRenderer` turns the node tree into templates: a `CPTabBarTemplate` of the root tabs, a `CPListTemplate` per tab, and child lists pushed on navigation. It sets a status root synchronously and fills each list asynchronously (`updateSections`) as the provider answers, so a cold connect is never blank. When the root has no tabs it shows a status-only empty view built from the host's `CarContentStrings`. `refresh()` asks for the root tabs and the car strings again. If the tab set (ids, titles or icons) or the strings changed, including a switch between the empty root and the tab bar, it rebuilds the root; otherwise it repaints each tab's list in place.
+- `CarPlaySession` owns one connection: the bridge, the renderer and the `.flureadiumCarContentShouldRefresh` observer. It replaces the wiring each host scene delegate used to carry. `CarTemplateRenderer` and `CarPlayContentBridge` stay public and unchanged. Each tab list and each pushed list carries its node id in `userInfo`, as each row does; CarPlay never draws it.
 - `CarListItemFactory` builds one `CPListItem` per node — mapping `progress` → `playbackProgress`, now-playing → `isPlaying`, and cover art → an async-loaded image — and stamps the node id on `userInfo` so a selection can be traced back to its node.
 - `CarPlayContentBridge` is the channel-backed data source on `dev.mulev.flureadium/car`. On a cold connect it briefly retries browse calls until the car engine's Dart handler is installed, so the startup race is not mistaken for an empty library.
 - The host runs a Dart car entrypoint on an app-scoped headless `FlutterEngine` so the channel can answer with no reader UI alive. The example does this in `carMain` + `CarPlayEngine`; a host picks its own engine strategy (a dedicated car engine, or a single shared app engine) without changing the renderer.
 
-The renderer, factory, and bridge are decoupled from the interface controller and the transport behind seams, so they are unit-tested without a live CarPlay scene (`CarTemplateRendererTests` / `CarListItemFactoryTests` / `CarContentModelsTests`). The node→template mapping is Swift, so those assertions live in the iOS XCTest suite; the provider/transport round-trip is covered in Dart.
+Picking a playable row starts it through the host's `play` and pushes the shared `CPNowPlayingTemplate`, unless it is already in the navigation stack (pushing a template twice throws). Apple's CarPlay guide handles a playable pick the same way, and Android Auto opens its playback view on a pick by itself. A typed-search pick (iOS 27+) does the same. Both navigators publish `MPNowPlayingInfoCenter.playbackState` next to the Now Playing info: playing (or loading) shows as playing, paused as paused, and a closed book as stopped. CarPlay's Now Playing draws its play/pause button from that state, not from the info's playback rate. Left unset, iOS infers the state from the audio system, and on the CarPlay simulator that inference stays paused, so the template showed a play icon and a frozen position while the book played. Only the navigator that last started playback writes the state, the same rule that decides who may clear Now Playing. The status-only root (no tabs) is titled with the host app's display name (`CFBundleDisplayName`, else `CFBundleName`), so `emptyRootTitle` and `emptyRootSubtitle` show once, in the list's empty view.
+
+The renderer, factory, and bridge are decoupled from the interface controller and the transport behind seams, so they are unit-tested without a live CarPlay scene (`CarTemplateRendererTests` / `CarTemplateRendererRefreshTests` / `CarTemplateRendererPickTests` / `CarPlaySessionTests` / `CarListItemFactoryTests` / `CarContentModelsTests`). The node→template mapping is Swift, so those assertions live in the iOS XCTest suite; the provider/transport round-trip is covered in Dart.
 
 The earlier single-audiobook chapter list (`CarPlayChapterList` / `CarPlayPlaybackBridge`) still drives the now-playing chapters path and is unchanged here; it folds into the node model in a later phase.
 
 **Files:**
+- `carplay/CarPlaySession.swift` — one CarPlay connection; holds the `engineMessenger` registry
+- `carplay/testing/CarHeadUnitProbe.swift`, `carplay/testing/RecordingInterfaceController.swift` — Debug only: the head-unit stand-in for integration tests
 - `carplay/CarTemplateRenderer.swift` — node tree → CarPlay templates
 - `carplay/CarListItemFactory.swift` — one node → one `CPListItem`
 - `carplay/CarPlayContentBridge.swift` — channel-backed browse/play data source
 - `carplay/CarBrowseNode.swift` — Swift mirror of the Dart car value types
 - `example/lib/car_stub.dart` — example stub `CarContentProvider` (STAGE-1)
 - `example/ios/Runner/CarPlayEngine.swift` — example's headless car engine
-- `example/ios/Runner/CarPlaySceneDelegate.swift` — thin scene adapter → renderer
+- `example/ios/Runner/CarPlaySceneDelegate.swift` — thin scene adapter → `CarPlaySession`
 - `example/ios/Runner/Runner.entitlements` — CarPlay-audio entitlement (reference template)
 
 ### CarPlay search: Siri assistant cell and typed search
@@ -173,12 +196,50 @@ The renderer, the search delegate, and the assistant-cell configuration are deco
 - `carplay/CarSearchTemplate.swift` — iOS 27+ typed `CPSearchTemplate` delegate → bridge
 - `carplay/CarAssistantCell.swift` — Siri assistant-cell configuration for the Search tab
 
+### Testing the car surface
+
+`flutter test` cannot attach a CarPlay display, so `package:flureadium/car_testing.dart` provides a head-unit stand-in, the Dart `CarHeadUnitProbe`. On iOS its native half drives a `CarPlaySession` on a recording interface controller over the real car engine and reads back what CarPlay would show. A test therefore runs the host's real `carMain` provider through the real renderer.
+
+The host registers it once, in Debug:
+
+```swift
+func didInitializeImplicitFlutterEngine(_ engineBridge: any FlutterImplicitEngineBridge) {
+  GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  #if DEBUG
+    if #available(iOS 14.0, *),
+      let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CarHeadUnitProbe")
+    {
+      CarHeadUnitProbe.register(with: registrar)
+    }
+  #endif
+}
+```
+
+The Runner target's Debug configuration must define `SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG`. Flutter's template does not, and without it the block compiles out and every probe call throws `MissingPluginException`. The probe sources sit under `#if DEBUG` too, so Release builds contain none of it.
+
+On Android the plugin attaches the probe by itself. iOS needs the host call because the plugin's registration lives in `FlureadiumPlugin.swift`, an 833-line file that this change does not touch until it is split.
+
+How the iOS readings differ from Android:
+- `CarScreen.title` is the empty root's title, the app's display name. Android reports none.
+- `CarScreen.message` is the empty view's subtitle, which matches Android's message.
+- `items('search')` lists the Siri assistant cell's `siri` node first. Android has no such row.
+- `play` with an id not on screen fails with `not-found`.
+- `connect` fails with `connect-failed` when the host's car provider registers no strings, because the probe waits for them before it presents.
+- `CarPlayback` comes from `MPNowPlayingInfoCenter`: `playing` is its `playbackState`, the value CarPlay draws the play/pause button from, and `positionMs` is the published elapsed time. `nowPlayingShown` means the renderer pushed Now Playing.
+
+What still needs the simulator or a car: the CarPlay launcher, a force-quit app, how text fits on a real head unit, and whether the Now Playing template draws what the app published: the probe reads back the app's own `playbackState` and elapsed time, not the template.
+
 ### Plugin Structure
 
 ```
 ios/Sources/flureadium/
-├── FlureadiumPlugin.swift       # Plugin registration
-├── ReadiumReaderViewFactory.swift # Platform view factory
+├── FlureadiumPlugin.swift       # Plugin registration, event channels, method dispatch
+├── FlureadiumPlugin+Publication.swift # Publication open, load, close and content calls
+├── FlureadiumPlugin+PublicationLoading.swift # Loading, opening and closing a publication
+├── FlureadiumPlugin+Tts.swift   # Text-to-speech and decoration-style calls
+├── FlureadiumPlugin+Playback.swift # Transport and navigation calls
+├── FlureadiumPlugin+Audio.swift # Audiobook calls
+├── ReadiumReaderViewFactory.swift # Platform view factory; claims the reader events for its engine
 ├── ReadiumReaderView.swift      # EPUB reader view
 ├── PdfReaderView.swift          # PDF reader view
 ├── ImageReaderView.swift        # CBZ / DIVINA reader view
@@ -197,6 +258,16 @@ ios/Sources/flureadium/
 ├── PageThumbnailExtractor.swift # Downscaled JPEG thumbnails for image resources
 └── utils/UIViewPinning.swift    # Adds a subview pinned to its parent's four edges
 ```
+
+**Which engine gets the reader's events.** Reader views send `reader-status`,
+`text-locator` and `error` through one plugin instance, `FlureadiumPlugin.shared`.
+A host registers flureadium on every engine it runs, including a headless car
+engine (`CarPlayEngine` in the example and in fablum), so the instance that owns
+those channels has to be the one whose Dart shows the reader. The first engine
+to register takes it, and `ReadiumReaderViewFactory` claims it for its own
+engine each time it builds a view. A car engine that boots later, at a CarPlay
+connect or a Siri request, therefore cannot take the phone reader's events away.
+`FlureadiumPluginEngineOwnershipTests` covers both orders.
 
 `ReadiumReaderView` no longer reads channel arguments itself. Every call the
 EPUB reader receives goes through `EpubReaderCommand(call)` first, which turns
@@ -319,8 +390,14 @@ once bytes load cleanly, an `AVPlayer` decode/status failure or a healthy-URL
 stall (a well-formed stream that stops progressing) is a KVO signal on Readium's
 private item and posts no notification. The NotificationCenter observers are the
 best-effort net for those cases and do not fire for every one. So a stall after a
-clean load may still show no `onErrorEvent`; a deterministic upstream hook for
-post-load failures is a tracked follow-up. Android has no such gap:
+clean load may still show no `onErrorEvent`. That includes an item that fails to
+become ready: when CoreMedia cannot build the render pipeline (seen as
+`-11800`/`-12746` on a simulator with a stale audio device), the item goes
+`.failed`, but the player keeps rate 1.0, so the book shows as playing at 0:00
+and stays silent. Readium 3.x never observes `AVPlayerItem.status`. Readium's
+4.0 line does: it pauses and calls `didFailToLoadResourceAt`, which flureadium
+already forwards. Until flureadium moves to it, this is an accepted limitation
+(fablum-x9gp). Android has no such gap:
 `ReadiumReader.onTimebasedPlaybackFailure` forwards every timebased failure.
 
 The `unreachable streamed audio surfaces an error event` integration test runs on

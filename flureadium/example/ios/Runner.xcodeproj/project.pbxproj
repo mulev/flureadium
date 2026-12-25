@@ -47,6 +47,11 @@
 		CA90AC1234567890ABCDEF92 /* CarNowPlayingButtonsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEF91 /* CarNowPlayingButtonsTests.swift */; };
 		CA90AC1234567890ABCDEFA2 /* CarSearchTemplateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFA1 /* CarSearchTemplateTests.swift */; };
 		CA90AC1234567890ABCDEFB2 /* CarAssistantCellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFB1 /* CarAssistantCellTests.swift */; };
+		CA90AC1234567890ABCDEFD2 /* CarTemplateRendererPickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */; };
+		CA90AC1234567890ABCDEFC2 /* CarTemplateRendererRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */; };
+		CA90AC1234567890ABCDEFE2 /* CarPlaySessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFE1 /* CarPlaySessionTests.swift */; };
+		D0E1A2B3C4D5E6F708192A3C /* FlureadiumPluginEngineOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E1A2B3C4D5E6F708192A3B /* FlureadiumPluginEngineOwnershipTests.swift */; };
+		CA90AC1234567890ABCDEFF2 /* CarHeadUnitProbeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA90AC1234567890ABCDEFF1 /* CarHeadUnitProbeTests.swift */; };
 		DDBBCC0011223344AABBCC02 /* CarPlayContentBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */; };
 		DDBBCC0011223344AABBCC04 /* ScrollModeNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */; };
 		DDBBCC0011223344AABBCC06 /* EventStreamHandlerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBBCC0011223344AABBCC05 /* EventStreamHandlerTests.swift */; };
@@ -121,6 +126,11 @@
 		CA90AC1234567890ABCDEF91 /* CarNowPlayingButtonsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarNowPlayingButtonsTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFA1 /* CarSearchTemplateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarSearchTemplateTests.swift; sourceTree = "<group>"; };
 		CA90AC1234567890ABCDEFB1 /* CarAssistantCellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarAssistantCellTests.swift; sourceTree = "<group>"; };
+		CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarTemplateRendererPickTests.swift; sourceTree = "<group>"; };
+		CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarTemplateRendererRefreshTests.swift; sourceTree = "<group>"; };
+		CA90AC1234567890ABCDEFE1 /* CarPlaySessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlaySessionTests.swift; sourceTree = "<group>"; };
+		D0E1A2B3C4D5E6F708192A3B /* FlureadiumPluginEngineOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlureadiumPluginEngineOwnershipTests.swift; sourceTree = "<group>"; };
+		CA90AC1234567890ABCDEFF1 /* CarHeadUnitProbeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarHeadUnitProbeTests.swift; sourceTree = "<group>"; };
 		DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayContentBridgeTests.swift; sourceTree = "<group>"; };
 		DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollModeNavigationTests.swift; sourceTree = "<group>"; };
 		DDBBCC0011223344AABBCC05 /* EventStreamHandlerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventStreamHandlerTests.swift; sourceTree = "<group>"; };
@@ -240,6 +250,11 @@
 				CA90AC1234567890ABCDEF91 /* CarNowPlayingButtonsTests.swift */,
 				CA90AC1234567890ABCDEFA1 /* CarSearchTemplateTests.swift */,
 				CA90AC1234567890ABCDEFB1 /* CarAssistantCellTests.swift */,
+				CA90AC1234567890ABCDEFD1 /* CarTemplateRendererPickTests.swift */,
+				CA90AC1234567890ABCDEFC1 /* CarTemplateRendererRefreshTests.swift */,
+				CA90AC1234567890ABCDEFE1 /* CarPlaySessionTests.swift */,
+				D0E1A2B3C4D5E6F708192A3B /* FlureadiumPluginEngineOwnershipTests.swift */,
+				CA90AC1234567890ABCDEFF1 /* CarHeadUnitProbeTests.swift */,
 				DDBBCC0011223344AABBCC01 /* CarPlayContentBridgeTests.swift */,
 				DDBBCC0011223344AABBCC03 /* ScrollModeNavigationTests.swift */,
 				DDBBCC0011223344AABBCC05 /* EventStreamHandlerTests.swift */,
@@ -566,6 +581,11 @@
 				CA90AC1234567890ABCDEF92 /* CarNowPlayingButtonsTests.swift in Sources */,
 				CA90AC1234567890ABCDEFA2 /* CarSearchTemplateTests.swift in Sources */,
 				CA90AC1234567890ABCDEFB2 /* CarAssistantCellTests.swift in Sources */,
+				CA90AC1234567890ABCDEFD2 /* CarTemplateRendererPickTests.swift in Sources */,
+				CA90AC1234567890ABCDEFC2 /* CarTemplateRendererRefreshTests.swift in Sources */,
+				CA90AC1234567890ABCDEFE2 /* CarPlaySessionTests.swift in Sources */,
+				D0E1A2B3C4D5E6F708192A3C /* FlureadiumPluginEngineOwnershipTests.swift in Sources */,
+				CA90AC1234567890ABCDEFF2 /* CarHeadUnitProbeTests.swift in Sources */,
 				DDBBCC0011223344AABBCC02 /* CarPlayContentBridgeTests.swift in Sources */,
 				DDBBCC0011223344AABBCC04 /* ScrollModeNavigationTests.swift in Sources */,
 				DDBBCC0011223344AABBCC06 /* EventStreamHandlerTests.swift in Sources */,
@@ -879,6 +899,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = dev.mulev.flutterReadiumExample;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;

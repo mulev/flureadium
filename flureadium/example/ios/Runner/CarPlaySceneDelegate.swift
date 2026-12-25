@@ -1,16 +1,15 @@
 import CarPlay
 import flureadium
 
-/// Adapts the CarPlay scene lifecycle to the flureadium renderer. All
-/// template-building lives in the plugin (`CarTemplateRenderer`); this delegate
-/// only starts the car engine, builds the channel-backed bridge, and hands the
-/// interface controller to the renderer.
+/// Adapts the CarPlay scene lifecycle to flureadium. Each connection runs a
+/// `CarPlaySession`, which owns the channel bridge on the car engine, the
+/// renderer and the refresh observer; this delegate only starts and ends it.
 @available(iOS 14.0, *)
 class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
   CPSessionConfigurationDelegate
 {
 
-  private var renderer: CarTemplateRenderer?
+  private var session: CarPlaySession?
   private var sessionConfiguration: CPSessionConfiguration?
 
   func templateApplicationScene(
@@ -19,27 +18,26 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate,
   ) {
     let sessionConfiguration = CPSessionConfiguration(delegate: self)
     self.sessionConfiguration = sessionConfiguration
-    let bridge = CarPlayContentBridge(binaryMessenger: CarPlayEngine.shared.messenger())
-    let renderer = CarTemplateRenderer(
+    let session = CarPlaySession(
       interfaceController: interfaceController,
-      bridge: bridge,
       fallbackStrings: Self.fallbackStrings,
       isKeyboardAvailable: { [weak sessionConfiguration] in
         guard let sessionConfiguration else { return false }
         return !sessionConfiguration.limitedUserInterfaces.contains(.keyboard)
       })
-    self.renderer = renderer
-    renderer.presentRoot()
+    session.connect()
     // STAGE-1 stub's now-playing item is an audiobook, so the full button set
     // (Bookmark + Speed + Chapters) installs and round-trips over the channel.
-    renderer.installNowPlayingButtons(isAudiobook: true)
+    session.renderer?.installNowPlayingButtons(isAudiobook: true)
+    self.session = session
   }
 
   func templateApplicationScene(
     _ templateApplicationScene: CPTemplateApplicationScene,
     didDisconnectInterfaceController interfaceController: CPInterfaceController
   ) {
-    renderer = nil
+    session?.disconnect()
+    session = nil
     sessionConfiguration = nil
   }
 

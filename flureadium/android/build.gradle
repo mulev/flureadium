@@ -1,5 +1,5 @@
 group 'dev.mulev.lyt.flureadium'
-version '0.19.6'
+version '0.19.7'
 
 buildscript {
   ext.kotlin_version = '2.2.20'
@@ -97,6 +97,10 @@ dependencies {
   implementation "androidx.media3:media3-common:$media_version"
   implementation "androidx.media3:media3-session:$media_version"
   implementation "androidx.media3:media3-exoplayer:$media_version"
+  // The car probe (src/debug) is a legacy MediaBrowserCompat client, the
+  // protocol Android Auto uses. Debug builds only: no other build type
+  // compiles the probe, so none of them carries this dependency.
+  debugImplementation 'androidx.media:media:1.8.0'
 
   implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2'
   implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0"

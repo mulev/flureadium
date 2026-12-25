@@ -191,14 +191,14 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "0.19.6"
+    version: "0.19.7"
   flureadium_platform_interface:
     dependency: "direct overridden"
     description:
       path: "../../flureadium_platform_interface"
       relative: true
     source: path
-    version: "0.10.4"
+    version: "0.10.5"
   flutter:
     dependency: "direct main"
     description: flutter

@@ -1,3 +1,11 @@
+## 0.10.5
+
+### New Features
+
+- **`reportCarLibraryEmpty(bool)`** tells the Android media service whether the host's library holds anything the car could play. Android Auto picks its first screen when it connects, before the host's car engine can answer, so the service needs to know up front whether to open on the empty-library message. `refreshCarContent()` only says that something changed. Hosts call this after each refresh, and once at startup, with a cheap answer such as a row count. The hint goes over its own channel, `dev.mulev.flureadium/car_library`, and does nothing off Android. On web it also does nothing when the browser runs on an Android phone.
+
+---
+
 ## 0.10.4
 
 ### New Features

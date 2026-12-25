@@ -37,6 +37,7 @@ final class NowPlayingInfoUpdaterTests: XCTestCase {
         // Clearing on entry isolates every method from a previous method's
         // in-flight async writes to the shared state.
         NowPlayingInfo.shared.clear()
+        MPNowPlayingInfoCenter.default().playbackState = .unknown
     }
 
     override func tearDown() {
@@ -194,5 +195,60 @@ final class NowPlayingInfoUpdaterTests: XCTestCase {
         XCTAssertNotNil(NowPlayingInfo.shared.media)
         updater.clearNowPlaying()
         XCTAssertNil(NowPlayingInfo.shared.media)
+    }
+
+    // MARK: - playbackState (fablum-oylc.32)
+
+    // CarPlay draws play/pause from MPNowPlayingInfoCenter.playbackState. Left
+    // unset, MediaRemote infers it, and the simulator infers Paused forever.
+
+    private var center: MPNowPlayingInfoCenter { .default() }
+
+    private func owner() -> NowPlayingInfoUpdater {
+        let updater = NowPlayingInfoUpdater(withPublication: makePublication())
+        updater.setupNowPlayingInfo()
+        return updater
+    }
+
+    func testEachStatePublishesItsPlaybackState() {
+        let updater = owner()
+        let table: [(TimebasedState, MPNowPlayingPlaybackState)] = [
+            (.playing, .playing), (.paused, .paused), (.loading, .playing),
+            (.ended, .stopped), (.failure, .stopped),
+        ]
+        for (state, expected) in table {
+            updater.updatePlaybackState(state)
+            XCTAssertEqual(center.playbackState, expected, "\(state)")
+        }
+    }
+
+    func testPlaybackInfoPublishesItsState() {
+        let updater = owner()
+        updater.updatePlaybackFromInfo(
+            MediaPlaybackInfo(resourceIndex: 0, state: .playing, time: 3, duration: 10),
+            withSpeedSetting: 1.0
+        )
+        XCTAssertEqual(center.playbackState, .playing)
+        updater.updatePlaybackFromInfo(
+            MediaPlaybackInfo(resourceIndex: 0, state: .paused, time: 3, duration: 10),
+            withSpeedSetting: 1.0
+        )
+        XCTAssertEqual(center.playbackState, .paused)
+    }
+
+    func testANonOwnerCannotChangeTheOwnersState() {
+        let playing = owner()
+        let stale = NowPlayingInfoUpdater(withPublication: makePublication())
+        playing.updatePlaybackState(.playing)
+        stale.updatePlaybackState(.paused)
+        stale.clearNowPlaying()
+        XCTAssertEqual(center.playbackState, .playing)
+    }
+
+    func testTheOwnersClearStops() {
+        let updater = owner()
+        updater.updatePlaybackState(.playing)
+        updater.clearNowPlaying()
+        XCTAssertEqual(center.playbackState, .stopped)
     }
 }

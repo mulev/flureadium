@@ -17,6 +17,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ServiceInfo
@@ -43,6 +44,8 @@ import org.readium.navigator.media.common.Media3Adapter
 import org.readium.navigator.media.common.MediaNavigator
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Publication
+import dev.mulev.flureadium.car.CarRootMemory
+import dev.mulev.flureadium.car.EmptyRootState
 import dev.mulev.flureadium.car.FlureadiumCarEngine
 
 @OptIn(ExperimentalReadiumApi::class)
@@ -95,10 +98,13 @@ class PluginMediaService : MediaLibraryService() {
         val publication: Publication?,
     )
 
-    internal val libraryCallback by lazy {
+    private lateinit var emptyRootState: EmptyRootState
+
+    private val libraryCallback by lazy {
         PluginLibrarySessionCallback(
             sourceProvider = { FlureadiumCarEngine.source },
             publicationProvider = { binder.session.value?.publication },
+            emptyRootState = emptyRootState,
         )
     }
 
@@ -119,6 +125,10 @@ class PluginMediaService : MediaLibraryService() {
         super.onCreate()
         instance = this
         browsePlayer = IdleBrowsePlayer(Looper.getMainLooper())
+        emptyRootState = EmptyRootState(browsePlayer, CarRootMemory(this))
+        // Before the session exists: Android Auto picks its first screen from the
+        // state it reads on connect, and the car engine answers seconds later.
+        emptyRootState.restore()
         librarySession = MediaLibrarySession.Builder(this, browsePlayer, libraryCallback)
             .setSessionActivity(createSessionActivityIntent())
             .setCustomLayout(libraryCallback.commandButtons)
@@ -152,13 +162,19 @@ class PluginMediaService : MediaLibraryService() {
 
         fun closeSession() {
             Log.d(TAG, "closeSession")
-            session.value?.let { session ->
-                // Swap the browse placeholder back in before tearing down the
-                // navigator, so the persistent session survives playback teardown.
-                librarySession.player = browsePlayer
-                session.navigator.close()
-                sessionMutable.value = null
-            }
+            // The root reports an empty library only without an open book, so subscribers must re-query.
+            if (teardown()) refreshBrowse()
+        }
+
+        /** Closes the open navigator, if any; false when nothing was open. */
+        private fun teardown(): Boolean {
+            val open = session.value ?: return false
+            // Swap the browse placeholder back in before tearing down the
+            // navigator, so the persistent session survives playback teardown.
+            librarySession.player = browsePlayer
+            open.navigator.close()
+            sessionMutable.value = null
+            return true
         }
 
         fun <N> openSession(
@@ -172,7 +188,8 @@ class PluginMediaService : MediaLibraryService() {
                     Log.d(TAG, "openSession: reusing live session for the same navigator")
                     return
                 }
-                SessionAction.REPLACE -> closeSession()
+                // No refresh: the next book is swapped in before it would run, so the root cannot change.
+                SessionAction.REPLACE -> teardown()
                 SessionAction.FRESH -> {}
             }
 
@@ -183,6 +200,9 @@ class PluginMediaService : MediaLibraryService() {
             // One persistent session: swap the real player in instead of building a
             // new session, so the browse surface (onGetSession) is never replaced.
             librarySession.player = pluginForwardingPlayer
+            // An open publication ends the empty state, and the root never reports
+            // it again while one is open (REUSE keeps it open, so it needs nothing).
+            emptyRootState.clear()
 
             sessionMutable.value = Session(navigator, publication)
         }
@@ -271,11 +291,15 @@ class PluginMediaService : MediaLibraryService() {
     /**
      * Re-notifies subscribed Android Auto browse parents so they re-query the
      * host library. Invoked by the `/main` `refreshCarContent` route when the
-     * library changes. Posts onto the main looper because the browse
+     * library changes, and by [Binder.closeSession]. Posts onto the main looper
+     * because the browse
      * [dev.mulev.flureadium.car.CarContentSource] is method-channel-backed and
      * the [MediaLibrarySession] must be touched on its application thread, while
-     * the route can arrive on any thread. No-op until the persistent session
-     * exists.
+     * the route can arrive on any thread. While the empty-library error is set,
+     * it also clears it once the host has tabs again, even when nothing is
+     * subscribed because Android Auto has disconnected. With no error set and
+     * nothing subscribed it never calls the host's source. No-op until the
+     * persistent session exists.
      */
     fun refreshBrowse() {
         if (!::librarySession.isInitialized) return
@@ -283,7 +307,12 @@ class PluginMediaService : MediaLibraryService() {
             // Re-check on the main looper: a refresh queued just before onDestroy
             // must not touch a released session (instance is cleared on destroy).
             if (instance === this@PluginMediaService) {
-                libraryCallback.notifySubscribedParents(librarySession) { instance === this@PluginMediaService }
+                val isActive = { instance === this@PluginMediaService }
+                // ponytail: while the error is set and the root subscribed, rootTabs() is fetched
+                // twice per refresh (here and in notifySubscribedParents -> rootChildren); share
+                // one fetch if that extra channel round trip ever shows up.
+                FlureadiumCarEngine.source?.let { emptyRootState.clearWhenTabs(it, isActive) }
+                libraryCallback.notifySubscribedParents(librarySession, isActive)
             }
         }
     }
@@ -321,6 +350,16 @@ class PluginMediaService : MediaLibraryService() {
          */
         @Volatile
         internal var instance: PluginMediaService? = null
+
+        /**
+         * The `/main` `refreshCarContent` route: the host's library changed. The
+         * remembered car root outcome is stale from here on, and a running service
+         * re-notifies its subscribed browse parents.
+         */
+        internal fun refreshCarSurface(context: Context) {
+            CarRootMemory(context).markStale()
+            instance?.refreshBrowse()
+        }
 
         fun start(application: Application) {
             val intent = intent(application)

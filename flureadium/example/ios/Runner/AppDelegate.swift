@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import flureadium
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -7,6 +8,11 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Every CarPlay session (the scene's, and the debug car probe's) reaches the
+    // car engine through this registry.
+    if #available(iOS 14.0, *) {
+      CarPlaySession.engineMessenger = { CarPlayEngine.shared.messenger() }
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -17,6 +23,16 @@ import UIKit
   // registrarForPlugin:.
   func didInitializeImplicitFlutterEngine(_ engineBridge: any FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Debug builds only: the head-unit stand-in integration tests drive
+    // (car_head_unit_test.dart). The plugin cannot attach it on iOS, see
+    // docs/platform-specific/ios.md "Testing the car surface".
+    #if DEBUG
+      if #available(iOS 14.0, *),
+        let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "CarHeadUnitProbe")
+      {
+        CarHeadUnitProbe.register(with: registrar)
+      }
+    #endif
   }
 
   // No configurationForConnecting override: the Info.plist scene manifest routes
@@ -28,6 +44,5 @@ import UIKit
 
   @objc func onCustomEditingAction() {
     debugPrint("onCustomEditingAction")
-    // TODO: Find a way to call the plugin here, to trigger a custom action response.
   }
 }

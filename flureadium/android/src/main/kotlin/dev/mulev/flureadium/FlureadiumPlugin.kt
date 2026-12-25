@@ -1,6 +1,8 @@
 package dev.mulev.flureadium
 
 import android.util.Log
+import dev.mulev.flureadium.car.CarLibraryHintHandler
+import dev.mulev.flureadium.car.CarRootMemory
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -14,6 +16,24 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 private const val TAG = "FlureadiumPlugin"
 
+/** Debug builds compile the car probe (src/debug); every other build type has no such class. */
+private const val CAR_PROBE_PLUGIN = "dev.mulev.flureadium.testing.CarProbePlugin"
+
+/**
+ * An instance of the plugin class [className], or null when this build does not
+ * compile it. Only a missing class means "absent". Any other failure (a
+ * constructor that throws, a class that is not a FlutterPlugin) is a defect and
+ * propagates.
+ */
+internal fun optionalPlugin(className: String): FlutterPlugin? {
+    val type = try {
+        Class.forName(className)
+    } catch (e: ClassNotFoundException) {
+        return null
+    }
+    return type.getDeclaredConstructor().newInstance() as FlutterPlugin
+}
+
 @ExperimentalCoroutinesApi
 class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
     /**
@@ -26,7 +46,12 @@ class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
 
     private lateinit var publicationMethodCallHandler: PublicationMethodCallHandler
 
+    private lateinit var carLibraryChannel: MethodChannel
+
     private lateinit var binaryMessenger: BinaryMessenger
+
+    /** The debug-only car probe, looked up once per plugin instance; null outside debug builds. */
+    private val carProbe: FlutterPlugin? = optionalPlugin(CAR_PROBE_PLUGIN)
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPluginBinding) {
         Log.d(TAG, "onAttachedToEngine")
@@ -39,9 +64,15 @@ class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         )
 
         // Setup publication channel
-        publicationMethodCallHandler = PublicationMethodCallHandler()
+        val applicationContext = flutterPluginBinding.applicationContext
+        publicationMethodCallHandler = PublicationMethodCallHandler(
+            refreshCarContent = { PluginMediaService.refreshCarSurface(applicationContext) },
+        )
         publicationChannel = MethodChannel(binaryMessenger, publicationChannelName)
         publicationChannel.setMethodCallHandler(publicationMethodCallHandler)
+        carLibraryChannel = MethodChannel(binaryMessenger, CarLibraryHintHandler.CHANNEL)
+        carLibraryChannel.setMethodCallHandler(CarLibraryHintHandler(CarRootMemory(applicationContext)))
+        carProbe?.onAttachedToEngine(flutterPluginBinding)
 
         // The binding's application context exists with no Activity attached, so
         // a headless engine (the Android Auto car engine, a background isolate)
@@ -60,6 +91,8 @@ class FlureadiumPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
         Log.d(TAG, "onDetachedFromEngine")
         ReadiumReader.detach()
         publicationChannel.setMethodCallHandler(null)
+        carLibraryChannel.setMethodCallHandler(null)
+        carProbe?.onDetachedFromEngine(binding)
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {

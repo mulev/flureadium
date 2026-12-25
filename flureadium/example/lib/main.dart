@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import 'audio_stream_fixtures.dart';
 import 'car_stub.dart';
+import 'webpub_fixture_server.dart';
 
 const _defaultInitialAsset = String.fromEnvironment(
   'FLUREADIUM_INITIAL_ASSET',
@@ -116,6 +117,8 @@ class _ReaderPageState extends State<ReaderPage> {
   // partial body, producing a mid-stream failure both audio engines observe.
   HttpServer? _badStreamServer;
   StreamedAudioServer? _streamedServer;
+  // A future, not a server: two quick taps must share one start, not leak one.
+  Future<WebPubFixtureServer>? _webPubServer;
   // Latched by the streamed-audio fixture when AVFoundation cancels an
   // in-flight range request (client disconnect mid-response); lets the
   // integration test confirm the benign-cancellation path actually ran.
@@ -208,6 +211,8 @@ class _ReaderPageState extends State<ReaderPage> {
     _timebasedSub?.cancel();
     _badStreamServer?.close(force: true);
     _streamedServer?.close();
+    // A start that failed has nothing to close.
+    _webPubServer?.then((server) => server.close(), onError: (_) {});
     super.dispose();
   }
 
@@ -473,11 +478,24 @@ class _ReaderPageState extends State<ReaderPage> {
     _voiceIndex = 0;
   }
 
+  /// Opens the bundled WebPub through its manifest URL: from the app's own
+  /// origin on web, from a loopback server elsewhere. Never a public host.
   Future<void> _openWebPub() => _runOpen('openWebPub', () async {
     await _flureadium.setCustomHeaders({'X-Example': 'flureadium-demo'});
-    await _openPublicationPath(
-      'https://readium.org/webpub-manifest/examples/MobyDick/manifest.json',
-    );
+    if (kIsWeb) {
+      // Flutter web serves the asset `assets/webpub/x` at `assets/assets/webpub/x`.
+      return _openPublicationPath(
+        Uri.base.resolve('assets/assets/webpub/manifest.json').toString(),
+      );
+    }
+    final WebPubFixtureServer server;
+    try {
+      server = await (_webPubServer ??= WebPubFixtureServer.start());
+    } catch (_) {
+      _webPubServer = null; // let the next tap try again
+      rethrow;
+    }
+    await _openPublicationPath(server.manifestUrl);
   });
 
   /// A temp file named `<millis>_[name]`. The timestamp keeps each open

@@ -6,9 +6,11 @@ A minimal single-screen Flutter app that exercises all flureadium plugin capabil
 
 ```
 lib/
-└── main.dart           # Single file — ExampleApp + ReaderPage
+├── main.dart           # ExampleApp + ReaderPage, plus the carMain car-engine entrypoint
+└── car_stub.dart       # Fake car library served to CarPlay / Android Auto
 integration_test/
 ├── launch_test.dart        # App launches without crash
+├── car_transport_test.dart # Car channel round-trip, including the stub's empty-library mode
 ├── epub_test.dart          # Open EPUB, navigate, preferences, highlight, close
 ├── epub_tts_test.dart      # TTS enable/disable, voice cycling, position restore
 ├── epub_tts_web_test.dart  # Web Speech API TTS tests
@@ -29,11 +31,27 @@ cd flureadium/example
 flutter run
 ```
 
+## Car stub: empty library
+
+```bash
+cd flureadium/example
+flutter run --dart-define=CAR_STUB_EMPTY=true
+```
+
+With this define the car stub (`lib/car_stub.dart`) returns no root tabs. The Media Controller Test app shows the failed root and `STATE_ERROR` with the stub's subtitle. CarPlay shows its status-only root.
+
+Android Auto picks its first screen the moment it connects, which is before the car engine has answered. flureadium therefore sets the error from what it already knows. That is either the empty root it remembers from the last connection, or, on a fresh install, the string that the `dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE` meta-data points to (`res/values/car_strings.xml`). The Desktop Head Unit then opens straight on Android Auto's full-screen message. A `flutter run` over an existing install counts as an update, not a fresh install. The first connection after it opens on the browse list; later ones open on the message.
+
+Integration tests switch the stub at runtime instead. While the file `flureadium_car_stub_empty` exists in the app's temp directory the stub returns no root tabs, and each pick is appended to `flureadium_car_stub_played` there. The app engine and the car engine share that directory. `car_head_unit_test.dart` deletes both files in its `setUp` and `tearDown`, so nothing carries over to the next run; a case creates `flureadium_car_stub_empty` itself, and the stub writes `flureadium_car_stub_played` on each pick.
+
 ## Running Integration Tests
 
 ```bash
 # Android
 flutter test integration_test/ -d <android_device_id>
+
+# Android: the car surface only, driven by the head-unit probe
+flutter test integration_test/car_head_unit_test.dart -d <android_device_id>
 
 # iOS
 flutter test integration_test/ -d <ios_device_id>

@@ -34,6 +34,12 @@
       </intent-filter>
     </activity>
 
+    <!-- The Android Auto empty-library message flureadium shows on a fresh
+         install, before the Dart car engine has registered its strings. -->
+    <meta-data
+      android:name="dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE"
+      android:resource="@string/car_empty_library_message" />
+
     <!-- Don't delete the meta-data below.
          This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
     <meta-data

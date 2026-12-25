@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'byte_range.dart';
+
 /// Builds a canonical 44-byte PCM WAV header declaring [dataSize] bytes of
 /// audio data. The header is valid on its own, so a player can start decoding
 /// before the data chunk fully arrives.
@@ -115,19 +117,13 @@ class StreamedAudioServer {
 
   Future<void> _handle(HttpRequest request) async {
     final total = _content.length;
-    var start = 0;
-    var end = total - 1;
-    final rangeHeader = request.headers.value(HttpHeaders.rangeHeader);
-    final isRange = rangeHeader != null && rangeHeader.startsWith('bytes=');
-    if (isRange) {
-      final spec = rangeHeader.substring('bytes='.length).split('-');
-      start = int.tryParse(spec[0]) ?? 0;
-      if (spec.length > 1 && spec[1].isNotEmpty) {
-        end = int.tryParse(spec[1]) ?? end;
-      }
-      start = start.clamp(0, total - 1);
-      end = end.clamp(start, total - 1);
-    }
+    final range = parseByteRange(
+      request.headers.value(HttpHeaders.rangeHeader),
+      total,
+    );
+    final isRange = range != null;
+    final start = range?.start ?? 0;
+    final end = range?.end ?? total - 1;
 
     final socket = await request.response.detachSocket(writeHeaders: false);
 

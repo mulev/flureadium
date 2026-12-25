@@ -5,8 +5,12 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.time.Duration
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.readium.r2.shared.publication.Locator
@@ -82,6 +86,30 @@ fun canScroll(locations: Locator.Locations) =
     block: suspend CoroutineScope.() -> T
 ): T {
     return withContext(scope.coroutineContext, block)
+}
+
+/**
+ * [withScope] that gives up after [timeout] and returns null.
+ *
+ * The timeout runs inside the scope. [withScope] moves the block under the
+ * scope's own Job, so a caller's cancellation never reaches it, and a timeout
+ * wrapped around the call would still wait for the block to finish
+ * (flureadium-47s0).
+ */
+suspend fun <T> withScopeTimeout(
+    scope: CoroutineScope,
+    timeout: Duration,
+    block: suspend CoroutineScope.() -> T
+): T? = withScope(scope) { withTimeoutOrNull(timeout, block) }
+
+/** Runs one job at a time in [scope]: starting one cancels the one before. */
+class LatestJob(private val scope: CoroutineScope) {
+    private var job: Job? = null
+
+    fun launch(block: suspend CoroutineScope.() -> Unit) {
+        job?.cancel()
+        job = scope.launch(block = block)
+    }
 }
 
 /**

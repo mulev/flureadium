@@ -2,6 +2,7 @@ package dev.mulev.flureadium
 
 import android.os.Looper
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
@@ -23,14 +24,39 @@ import com.google.common.util.concurrent.ListenableFuture
  * The placeholder itself does not load anything: real playback is driven by
  * `source.play(mediaId)` and the player swap, so these handlers are no-ops and
  * the placeholder stays idle until it is replaced.
+ *
+ * It also carries the Android Auto empty-library error as its player error.
+ * media3 turns a player error into the platform session's `STATE_ERROR` plus
+ * message from the first state it publishes, and Android Auto picks its first
+ * screen from that state the moment it connects: an error there opens the
+ * full-screen message instead of an empty browse list. Swapping the navigator
+ * player in hides the error, so it can never cover an open book.
+ *
+ * While the error is set it offers no commands: there is nothing to pick. The
+ * command change is also what clears the error on the platform session: media3
+ * 1.8.0 republishes the legacy state on a command change, but not on a player
+ * error going back to null (its session listener only handles `onPlayerError`).
  */
 @UnstableApi
 class IdleBrowsePlayer(looper: Looper) : SimpleBasePlayer(looper) {
 
+    /** One instance per message: media3 compares errors by identity, so a fresh one per state would re-announce it. */
+    private var emptyLibraryError: PlaybackException? = null
+
+    /** Sets the empty-library error with [message], or drops it when null. Application looper only. */
+    fun setEmptyLibraryMessage(message: String?) {
+        if (emptyLibraryError?.message == message) return
+        emptyLibraryError = message?.let {
+            PlaybackException(it, null, PlaybackException.ERROR_CODE_SETUP_REQUIRED)
+        }
+        invalidateState()
+    }
+
     override fun getState(): State =
         State.Builder()
-            .setAvailableCommands(BROWSE_PICK_COMMANDS)
+            .setAvailableCommands(if (emptyLibraryError == null) BROWSE_PICK_COMMANDS else Player.Commands.EMPTY)
             .setPlaybackState(Player.STATE_IDLE)
+            .setPlayerError(emptyLibraryError)
             .build()
 
     override fun handleSetMediaItems(

@@ -1,3 +1,277 @@
+## 0.19.7
+
+### Bug Fixes
+
+- **Android: an EPUB page turn right after the reader is rebuilt reaches Dart.**
+  Before sending a locator, the reader asks the page for its DOM fragments.
+  Readium answers only once the page has loaded and waits without a limit, so
+  when the page it asked was replaced mid-load the request never finished and
+  that locator was never sent: Dart kept the previous page while the screen
+  showed the next one. A script sent to the EPUB page now gives up after five
+  seconds and the reader sends the locator without fragments, as it already did
+  when the page could not answer. The bound sits inside the navigator's
+  coroutine scope: a timeout around the call could not cancel it, because the
+  call runs under the navigator's own Job. A newer page turn cancels a send
+  still waiting, so a late answer can no longer put Dart back on an older page.
+- **iOS: a CarPlay car engine no longer takes the phone reader's events.**
+  `FlureadiumPlugin.shared`, through which every reader view sends
+  `reader-status`, `text-locator` and `error`, was set by whichever engine
+  registered flureadium last. A host's headless car engine registers it too, so
+  once CarPlay connected (or a Siri request booted the car engine), the phone
+  reader's position and status went to the car engine, where no Dart listens.
+  The first engine to register now keeps it, and the engine that builds a reader
+  view claims it.
+- **iOS: a closed audiobook no longer stays in Now Playing as playing.** Closing
+  the publication disposed the audio navigator without clearing
+  `MPNowPlayingInfoCenter`, so the lock screen and CarPlay's Now Playing kept the
+  book's title with a running rate after it stopped, for example when the book
+  playing in the car was deleted on the phone. The TTS navigator already cleared
+  it; the audio navigator now does too.
+- **iOS: CarPlay's Now Playing shows a playing book as playing.** Neither
+  navigator set `MPNowPlayingInfoCenter.playbackState`, so iOS inferred it from
+  the audio system. On the CarPlay simulator that inference stayed paused: a book
+  picked in the car played while Now Playing showed the play icon and a frozen
+  position, until a remote command such as tapping play. The audiobook and
+  read-aloud navigators now publish playing or paused with every state
+  change, and closing a book sets stopped. Only the navigator that last started
+  playback writes it, so a late callback from a closed book cannot change the
+  state of the one playing now. The car probe's `CarPlayback.playing` now reads
+  this state on iOS, the value the head unit uses, not the playback rate.
+- **Android Auto shows the host's empty-library message as a full-screen error.**
+  When the host's `CarContentProvider` returned no root tabs, the browse root got a
+  single status row carrying `emptyRootTitle` and `emptyRootSubtitle`. The row could
+  not be selected, and Android Auto does not read it as an error, so the head unit
+  showed a list with nothing to play and no reason why. Android's pattern for "no
+  content" is a null root plus `STATE_ERROR` with the app's message, which the head
+  unit draws full screen.
+
+  The empty root now fails with `ERROR_SESSION_SETUP_REQUIRED`. The browse
+  placeholder player, `IdleBrowsePlayer`, carries a
+  `PlaybackException(ERROR_CODE_SETUP_REQUIRED)` as its player error, and media3
+  copies that to the platform session as `STATE_ERROR` with the message. The message
+  is `emptyRootSubtitle` alone. Android Auto draws it in at most two lines, and a title
+  line cut the instruction off mid-sentence. While the error is set the placeholder
+  offers no commands, since there is nothing to pick.
+
+  Android Auto picks its first screen once, when it connects. Only an error already
+  in the session state at that moment opens the full-screen message. An error that
+  arrives later leaves the head unit on an empty browse list that says "No items",
+  with the message hidden behind the now-playing button. The host's car engine needs
+  seconds to answer, so `PluginMediaService` now sets the error before the session
+  exists, from `CarRootMemory`. That store keeps the last root outcome across
+  processes, and a `refreshCarContent()` from the host marks it stale.
+
+  With nothing recorded yet, a fresh install (it has not been updated since it was
+  installed, so it has had no chance to add a book) takes its message from the string
+  resource named by the new `dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE` manifest
+  meta-data. That covers a reviewer who opens the app in the car first.
+
+  Two cases list nothing instead of failing. One is an empty tab list with no
+  strings: the car engine has not answered yet, which is a cold start, not an empty
+  library. The other is an open publication, where the error would cover a book the
+  user can still resume and take away its play and pause buttons.
+
+  The error clears when the root returns tabs, when `refreshCarContent()` finds tabs
+  again (even after Android Auto has disconnected and nothing is subscribed), and
+  when a publication opens. Closing a book re-notifies the root, so an empty library
+  shows its message again. Switching to another book does not. The refresh checks the
+  tabs only while the error is set (one restored at service start included), so a
+  refresh with no car subscribed and no error never calls the host's provider, and a
+  provider that starts its car engine on the first call keeps it asleep. Hosts keep supplying the message through the same
+  `CarContentStrings`. A host that wants the message on a fresh install's first
+  connection also declares the meta-data:
+
+  ```xml
+  <meta-data
+      android:name="dev.mulev.flureadium.CAR_EMPTY_LIBRARY_MESSAGE"
+      android:resource="@string/car_empty_library_message" />
+  ```
+
+  A refresh cannot tell an emptied library from any other change. The new
+  `reportCarLibraryEmpty(bool)` from `flureadium_platform_interface` 0.10.5 lets the
+  host say so with its own cheap answer, such as a row count. The service then opens
+  on the message even when the library was emptied with no car connected. A host that
+  never calls it still gets the message behind the now-playing button until a car
+  connection records the empty root.
+
+- **CarPlay shows Now Playing after a book is picked.** Picking a playable row
+  started playback but left CarPlay on the list. Apple's CarPlay guide pushes the
+  shared `CPNowPlayingTemplate` on a playable pick, and Android Auto opens its
+  playback view by itself. The renderer now does the same for list rows and for
+  iOS 27 typed-search results. It skips the push when Now Playing is already in the
+  stack.
+- **The CarPlay empty root shows its status once.** The status-only root used
+  `emptyRootTitle` both as its navigation title and as its empty-view title, so
+  "Nothing to play yet" appeared twice. The navigation title is now the host app's
+  display name.
+
+- **`refreshCarContent()` now reaches Android Auto.** Since 0.16.0 the refresh
+  re-notified every subscribed browse parent, but no real browser ever stayed
+  subscribed. `PluginLibrarySessionCallback.onSubscribe` recorded the subscription
+  and then returned media3's default answer, which looks the parent up through
+  `onGetItem`. This callback does not implement `onGetItem`, so media3 rejected every
+  subscription and dropped it, and `notifyChildrenChanged` reached no one. A
+  connected Android Auto or media3 browser never heard that the library changed,
+  although the 0.16.0 entry describes the refresh as working. `onSubscribe` now
+  accepts the subscription itself.
+
+- **CarPlay rebuilds the root when the tabs or the car strings change.**
+  `CarTemplateRenderer.refresh()` re-fetched the retained tab lists but never rebuilt
+  the root. A session that connected with an empty library kept the status-only root
+  after the first book arrived, and one that connected with books kept its tab bar
+  after the library emptied. A renamed tab or a new app locale kept the old labels.
+  Each lasted until the head unit reconnected.
+
+  `refresh()` now asks for the root tabs and the car strings again, and rebuilds the
+  root when the tab set (an id, a title or an icon) or the strings changed. That
+  covers the switch between the empty root and the tab bar, a locale change, an
+  unregistered provider, and a provider that registers after a cold launch from the
+  car, whose live strings now replace the fallback copy. When the provider has no
+  strings, the host's fallback strings stand in. A rebuild replaces the navigation
+  stack. When nothing changed, the tabs repaint in place as before.
+
+- **Pushed CarPlay lists show the same empty-list copy as the root.** `pushChildren`
+  built a pushed list's empty view from the fallback strings, so an empty child list
+  could show different text from the root. It now uses the strings the root was
+  built with.
+
+### Features
+
+- **Car testing library for integration tests (debug builds only).**
+  `package:flureadium/car_testing.dart` adds `CarHeadUnitProbe`, which drives the
+  app's car surface the way a head unit does, the `CarScreen`, `CarRow` and
+  `CarPlayback` readings, and a `waitFor` polling helper. On Android the probe is a
+  legacy `MediaBrowserCompat` client of the app's own media service, compiled only
+  into `debug` builds. `FlureadiumPlugin` finds it by class name, so other build
+  types, custom ones included, compile without it. `androidx.media:media` is a
+  debug-only dependency.
+- **`CarPlaySession` (iOS).** One CarPlay connection: the channel bridge on the
+  host's car engine, the root, and the repaint on `refreshCarContent()`. Hosts set
+  `CarPlaySession.engineMessenger` in `AppDelegate`, create a session in
+  `didConnect` and call `disconnect()` in `didDisconnectInterfaceController`. With
+  no messenger set, CarPlay shows the fallback status root. Migration: a scene
+  delegate that built `CarPlayContentBridge`, `CarTemplateRenderer` and the refresh
+  observer itself can drop all three; those types stay public and unchanged.
+- **iOS car probe (Debug only).** `CarHeadUnitProbe.register(with:)` makes the
+  head-unit stand-in answer the Dart `CarHeadUnitProbe` on iOS. The host calls it
+  under `#if DEBUG`, and its Runner Debug configuration has to define `DEBUG`.
+
+### Refactoring
+
+- `FlureadiumPlugin.swift` (833 lines, most of it one method-call switch) is split
+  by domain into `FlureadiumPlugin+Publication`, `+PublicationLoading`, `+Tts`,
+  `+Playback` and `+Audio`; `handle(_:result:)` now dispatches on the method
+  name. Case bodies moved unchanged. The unused static `registrar` and the unused
+  `clearNowPlaying()` on the plugin are gone.
+- Removed `NodeBrowseTree.statusItem`, the internal Kotlin builder for the old
+  Android status row. Nothing calls it any more, and it was never part of the Dart
+  API.
+
+### Example App
+
+- `CarStubApplication` and `CarPlayEngine` start `carMain` by library URI
+  (`package:flureadium_example/main.dart`), so the car engine also boots when a
+  test file is the root library under `flutter test`.
+- The CarPlay scene delegate runs on `CarPlaySession`. `AppDelegate` sets the
+  engine registry and registers the car probe in Debug, and the Runner Debug
+  configuration now defines `DEBUG`. The stale `TODO` in `onCustomEditingAction`
+  is gone.
+- The car stub switches to an empty library while the file
+  `flureadium_car_stub_empty` exists in the temp directory, and appends every pick
+  to `flureadium_car_stub_played` there. Both engines share that directory, so an
+  integration test can control and observe the car engine's stub.
+- `CarPlaySceneDelegate` calls `CarTemplateRenderer.refresh()` when it receives
+  `.flureadiumCarContentShouldRefresh`, so the example's CarPlay scene follows
+  `refreshCarContent()` the way a host's scene should.
+- `flutter run --dart-define=CAR_STUB_EMPTY=true` makes the example's car stub
+  return no root tabs, so you can see Android Auto's full-screen error and CarPlay's
+  status-only root. The example declares the fallback meta-data and its string. See
+  `example/README.md`.
+
+### Documentation
+
+- `docs/platform-specific/android.md`, `docs/platform-specific/ios.md`,
+  `docs/api-reference/car-content.md` and `docs/architecture/car-bridge-decision.md`
+  describe the empty-library error, when it clears, why `onSubscribe` does not call
+  media3's default, and when a CarPlay refresh rebuilds the root.
+  `docs/05-testing/integration-tests.md` and `docs/05-testing/ios-unit-tests.md` list
+  the new test classes.
+
+### Testing
+
+- **No integration test uses the internet.** `webpub_test.dart` opened the
+  Moby-Dick manifest on readium.org, so it failed whenever that host was slow or
+  unreachable from the device. "Open WebPub" in the example now opens a bundled
+  two-chapter WebPub that the example serves over loopback (`WebPubFixtureServer`),
+  or from its own origin on web, and the test passes with the device offline. The
+  `network` tag, its CI exclusion and the runner's Android DNS pre-flight existed
+  only for that test and are gone; CI excludes `native` alone.
+- `car_head_unit_test.dart` (new, integration) drives the example through the real
+  car surface on Android and iOS with `CarHeadUnitProbe`: root tabs, a list, search, a pick
+  reaching the provider, the empty-library message at connect, and the tabs coming
+  back after `refreshCarContent()` with no reconnect. `CarHeadUnitProbeTest`,
+  `MediaBrowserClientTest` and `FlureadiumPluginCarProbeTest` (Robolectric, debug
+  unit tests) and `car_head_unit_probe_test.dart` and `wait_for_test.dart` (Dart)
+  cover the probe itself. On iOS the integration test also checks the app-name
+  title on the empty root, the Siri cell on the Search tab and Now Playing after a
+  pick. `FlureadiumPluginEngineOwnershipTests` (XCTest) covers which engine owns
+  the reader's event channels.
+  `CarPlaySessionTests` and `CarHeadUnitProbeTests` (XCTest) cover the session and
+  the iOS probe.
+- `PluginMediaServiceEmptyRootTest` (new) runs the empty root through the real
+  service session on `EmptyRootServiceRig`. The rig reads the platform
+  `PlaybackStateCompat` the way Android Auto does: a legacy `MediaBrowserCompat` binds
+  the service, then a `MediaControllerCompat` reads the state. It covers:
+  - the error and its message, with no notification controller connected;
+  - the clear on refresh (also after Android Auto disconnects) and on open;
+  - the re-notify on close, and its absence on a book switch;
+  - a paused open book that keeps play and pause.
+
+  It also checks that a refresh or a close with no error set never calls the source,
+  and that nothing is touched after the service is destroyed.
+- `PluginMediaServiceStartupErrorTest` (new) restarts the service the way a new car
+  connection does. It covers:
+  - a remembered empty root that is in `STATE_ERROR` before any browse;
+  - an empty root recorded by one service and restored by the next;
+  - tabs on the first browse that clear it;
+  - a newer message from the car engine that replaces the remembered one;
+  - the fresh-install fallback resource;
+  - remembered content, and a library change since the empty root, that set nothing.
+- `EmptyRootStateTest` (new) covers every branch of `EmptyRootState`: `report`,
+  `clear`, `onTabs`, `restore`, and `clearWhenTabs` with tabs, with no tabs, on a
+  released session, after a failed fetch, after a restore, and with no error set.
+- `CarRootMemoryTest` (new) covers `startupMessage()`: a recorded empty root across
+  instances, stale after a library change and trusted again after the next outcome,
+  recorded content, and with nothing recorded the fresh-install fallback, a missing
+  meta-data key, an updated app and a library change.
+- `IdleBrowsePlayerTest` covers the empty-library error: idle with
+  `ERROR_CODE_SETUP_REQUIRED` and no commands, cleared with listeners told and browse
+  commands back, one error instance per message, and a new message replacing the old.
+- `ReadiumReaderTtsTest` runs under Robolectric. Run on its own it used to fail,
+  because both handlers only answered when an earlier test in the same JVM had set
+  things up.
+- `PluginMediaServiceRefreshTest` checks that `refreshBrowse()` reaches a real
+  media3 browser subscribed on the persistent session. That test fails without the
+  `onSubscribe` fix, and it replaces a mock-session test that could not see the bug.
+- `PluginLibrarySessionCallbackTest` covers the failed root and its message, the
+  empty list when there are no strings, and the clear when tabs return.
+  `PluginLibrarySessionCallbackSubscriptionTest` covers the root re-notify while the
+  library is empty and after tabs arrive, and a refresh on a released session that
+  neither reports nor clears. `PluginLibrarySessionCallbackFailureTest` only passes
+  the new constructor argument. `NodeBrowseTreeTest` drops the two `statusItem`
+  cases.
+- `CarTemplateRendererPickTests` (new) covers a playable pick that selects and shows
+  Now Playing once, a container pick that pushes its children without Now Playing,
+  and the app-name title on both the synchronous and the live empty root.
+- `CarTemplateRendererRefreshTests` (new) holds the `refresh()` tests: three moved
+  from `CarTemplateRendererTests`, plus root rebuilds from empty to tabs and back, on
+  changed tab ids, a renamed tab, changed strings and an unregistered provider, live
+  strings replacing the fallback, and no rebuild when the provider has no strings and
+  the tabs are unchanged. `CarTemplateRendererTests` adds the pushed-list empty view
+  case.
+- The example's `car_transport_test.dart` round-trips the stub in empty-library mode
+  over the real car channel: no tabs, then the host's strings.
+
 ## 0.19.6
 
 ### Bug Fixes

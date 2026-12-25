@@ -25,4 +25,5 @@ flutter:
     enable-swift-package-manager: false
   assets:
     - assets/pubs/
+    - assets/webpub/
     - assets/webManifestList.json

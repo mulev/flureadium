@@ -58,3 +58,10 @@ the chapters, so the first skip resolves from "no current entry". A heading
 search that only looks backwards finds nothing in a document like this and falls
 through to the body, which carries no id — every chapter then reports a `toc=`
 fragment with no value, and no TOC entry can ever match it.
+
+## WebPub fixture
+
+`../webpub/` is an exploded WebPub: a manifest plus two HTML chapters holding the
+opening paragraphs of Moby-Dick chapters 1 and 2 (public domain). The example
+serves it over a loopback server for "Open WebPub", so `webpub_test.dart` and
+the web TTS tests never need the internet.

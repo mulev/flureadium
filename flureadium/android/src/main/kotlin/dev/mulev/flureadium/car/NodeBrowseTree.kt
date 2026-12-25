@@ -8,8 +8,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 
 /**
- * Maps car browse content — root, tabs, provider nodes, and the empty-state
- * status row — into media3 [MediaItem]s for the Android Auto browse tree.
+ * Maps car browse content — root, tabs, and provider nodes — into media3
+ * [MediaItem]s for the Android Auto browse tree.
  *
  * Stateless and free of Android Auto/service state so it is JVM-unit-testable
  * with plain [CarBrowseNode]/[CarTab] values (see `NodeBrowseTreeTest`). Node
@@ -36,19 +36,6 @@ object NodeBrowseTree {
      */
     fun nodeItems(nodes: List<CarBrowseNode>): List<MediaItem> =
         nodes.filter { it.kind != CarNodeKind.siri }.map(::nodeItem)
-
-    /** A non-selectable status row shown when the tree is empty. */
-    fun statusItem(title: String, subtitle: String?): MediaItem =
-        item(
-            mediaId = "status:$title",
-            title = title,
-            subtitle = subtitle,
-            browsable = false,
-            playable = false,
-            mediaType = MediaMetadata.MEDIA_TYPE_MIXED,
-            artworkPath = null,
-            progress = null,
-        )
 
     private fun nodeItem(node: CarBrowseNode): MediaItem {
         val browsable = node.kind == CarNodeKind.container || node.kind == CarNodeKind.tab

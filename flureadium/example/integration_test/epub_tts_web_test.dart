@@ -11,8 +11,8 @@ import 'package:flureadium_example/main.dart' as app;
 ///
 /// Packed EPUB files cannot be served via HTTP URL (web limitation), so the
 /// default auto-open of moby_dick.epub fails silently. Each test taps
-/// "Open WebPub" first to load a remote manifest that the web navigator
-/// can handle.
+/// "Open WebPub" first to load the bundled WebPub fixture through its manifest
+/// URL, served from the app's own origin, which the web navigator can handle.
 ///
 /// On web, [WidgetTester.pump] processes a single Flutter frame per call.
 /// JS operations (manifest fetch, navigator load) need the browser event

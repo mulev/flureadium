@@ -9,7 +9,7 @@ import XCTest
 /// encoded as a success envelope — exactly what a real Dart handler returns.
 /// Mirrors the plugin's `MockBinaryMessenger` (EventStreamHandlerTests) but adds
 /// the reply path the bridge's request/response methods need.
-private final class ReplyingMessenger: NSObject, FlutterBinaryMessenger {
+final class ReplyingMessenger: NSObject, FlutterBinaryMessenger {
   /// Computes the reply value for a decoded call; the value is encoded back.
   var reply: (FlutterMethodCall) -> Any? = { _ in nil }
   private(set) var calls: [FlutterMethodCall] = []

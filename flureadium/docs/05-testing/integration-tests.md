@@ -17,10 +17,12 @@ Integration tests run the example app on a real device or simulator and assert w
 | `cbz_test.dart` | Android, iOS | CBZ auto-opens, navigation works, `goToLocator` reaches an image page, `extractPageThumbnail` returns JPEG bytes/null as appropriate |
 | `pdf_test.dart` | Android, iOS | A PDF opens and the reader reports `ready`, a locator names the PDF resource, `goRight` moves the reported page to a later one, and the page stays put when nothing asks it to move. The page number comes from the locator pulled off the reader: the locator pushed on the stream reports `progression` 0.0 on every page of a PDF, so it cannot witness a page turn |
 | `divina_test.dart` | Android, iOS | DIVINA auto-opens, `ReadiumReaderWidget` present, left/right navigation works |
-| `webpub_test.dart` | Android, iOS (`network`) | A remote WebPub manifest opens: the open-generation counter moves past its pre-tap value, `open-error` is empty, and the publication on screen is the manifest's own — `urn:isbn:9780000000001`, checked by identifier because the manifest and the bundled EPUB fixture are both titled "Moby-Dick". See [An assertion that cannot fail proves nothing](#an-assertion-that-cannot-fail-proves-nothing) |
+| `webpub_test.dart` | Android, iOS | A WebPub opens through its manifest URL, served by the example's loopback `WebPubFixtureServer` from `example/assets/webpub/`: the open-generation counter moves past its pre-tap value, `open-error` is empty, and the publication on screen is the manifest's own — `urn:flureadium:fixture:webpub`, checked by identifier because the fixture and the bundled EPUB are both titled "Moby-Dick". No test touches the public internet. See [An assertion that cannot fail proves nothing](#an-assertion-that-cannot-fail-proves-nothing) |
 | `error_handling_test.dart` | Android, iOS | A corrupted file and a missing file both raise `ReadiumException`, and (Android only) a failed native enable reports `error` instead of killing the app — see [Forcing a reader failure](#forcing-a-reader-failure) |
 | `tap_test.dart` | Android | A content tap is reported once through `onTap` with a position, a hyperlink tap navigates and reports nothing, a plain page in the same book does report, and a publication swap rebinds the listener. Android only, and reflowable only — see [What a synthesized tap can reach](#what-a-synthesized-tap-can-reach) |
 | `edge_strip_tap_test.dart` | Android | With `enableEdgeTapNavigation: false` and `enableSwipeNavigation: true`, a tap 22 dp inside either edge strip reaches `onTap`, with a centre tap first as the control. The config is sent before the reader mounts, so the case also covers the replay that carries it to a reader that did not exist yet. It pumps its own widget tree rather than the example app, because the app never calls `setNavigationConfig`. Android only, and reflowable only, for the same two reasons as `tap_test.dart` |
+| `car_transport_test.dart` | Android, iOS | Encoded `dev.mulev.flureadium/car` calls fed straight into the Dart handler reach the registered `CarContentProvider` and decode back; the example stub's empty mode returns no tabs. No native car code runs |
+| `car_head_unit_test.dart` | Android, iOS | `CarHeadUnitProbe` acts as the head unit against the real car surface: root tabs, a list, search, a pick reaching the stub provider, the empty-library message at connect, and the tabs coming back after `refreshCarContent()` with no reconnect. See [In-car testing](#in-car-testing-carplay--android-auto) |
 
 ### Tags
 
@@ -29,8 +31,7 @@ that, so a new test file is picked up by default.
 
 | Tag | Means | Excluded by |
 |---|---|---|
-| `native` | Needs a real audio or TTS engine | Android CI |
-| `network` | Needs the public internet | Android CI |
+| `native` | Needs a real audio or TTS engine | CI (Android and iOS) |
 
 Tags go on the test (or on a per-file wrapper around `testWidgets`), **not** as
 a library-level `@Tags` annotation. An annotation only reaches the runner when
@@ -398,13 +399,18 @@ and each covers a hole the other two leave:
 | `publication-identifier` | *which* publication finished | any other open, including a reopen of the fixture |
 | `open-error` empty | the open reported nothing | a failure surfacing as "found 0 widgets" |
 
-The identifier is what the WebPub case turns on. The remote manifest and
-`moby_dick.epub` are both titled "Moby-Dick", so no assertion about the title
-can separate them. `urn:isbn:9780000000001` against
-`http://www.gutenberg.org/2701` can. That value lives in a third-party manifest
-this repo does not control, so if readium.org edits it the test fails with both
-values in the message. Re-fetch the manifest before concluding the plugin
-regressed.
+The identifier is what the WebPub case turns on. The WebPub fixture and
+`moby_dick.epub` are both titled "Moby-Dick" on purpose, so no assertion about
+the title can separate them. `urn:flureadium:fixture:webpub` against
+`http://www.gutenberg.org/2701` can.
+
+The fixture server answers the way readium.org does, and two details are load
+bearing on Android. The manifest goes out with a `Content-Length`: Readium
+identifies a manifest by reading it whole, which it does only when the length
+is known, so a chunked response opens as "format not supported". And the
+`self` link is rewritten to the absolute URL at serve time, because Readium
+resolves the reading order against it and rejects a relative one. On web the
+fixture comes from the app's own origin (`assets/assets/webpub/manifest.json`).
 
 [Every suite opens the publication it asserts about](#every-suite-opens-the-publication-it-asserts-about)
 is the same lesson from the other side: there, a wait is answered by the
@@ -416,7 +422,9 @@ None of this counts until someone has watched the assertion fail. Point
 `_openWebPub` at a host under `.invalid` — reserved by RFC 2606, so it never
 resolves and the arm cannot go green by accident — and run the file on both
 platforms. Each reports `openWebPub: ReadiumException{…}` through `open-error`,
-naming the cause instead of counting widgets. Revert the URL afterwards.
+naming the cause instead of counting widgets. Revert the URL afterwards. The
+case passes with the device offline (Wi-Fi and mobile data off), which is the
+check that it needs no internet.
 
 ## Prerequisites
 
@@ -428,38 +436,9 @@ naming the cause instead of counting widgets. Revert the URL afterwards.
   a cold-booted or wiped emulator doesn't report an empty voice list. If voices
   are still empty, install the engine's voice data (Settings → System →
   Languages & input → Text-to-speech output).
-- Working name resolution **on the device**, for the `network`-tagged tests. The
-  runner opens a TCP connection to `readium.org:443` by name over `adb shell`
-  before the Android leg and refuses to start when that fails, because a dead
-  resolver turns every one of those tests red at once and the result reads like
-  a plugin defect. That has already happened once: a 100% WebPub open failure
-  was filed as a code bug on the strength of it (flureadium-9m3e).
-
-  The emulator copies the host's resolver list when it boots. An IPv6-first list
-  can leave it holding a server it has no route to, and then the guest resolves
-  nothing while raw IPv4 TCP keeps working: `nc 185.199.110.153 80` returns a
-  response from GitHub on a machine where no hostname resolves at all.
-
-  **`ping` settles nothing either way.** The virtual router forwards all
-  outbound TCP and UDP but ["might not support other protocols, such as ICMP,
-  which is used for `ping`"](https://developer.android.com/studio/run/emulator-networking-address),
-  so a failed ping is the documented normal state of a healthy emulator. Reading
-  one as evidence of a dead network is what produced the misdiagnosis above.
-
-  Give the AVD its own resolver:
-
-  ```sh
-  # The AVD directory name can differ from the AVD name:
-  # Medium_Phone_API_33 lives in Medium_Phone_2.avd
-  echo 'commandLineOptions=-dns-server 8.8.8.8,8.8.4.4' \
-    >> ~/.android/avd/<avd-dir>.avd/user-settings.ini
-
-  # or, per launch
-  emulator -avd <name> -dns-server 8.8.8.8,8.8.4.4
-
-  # then confirm
-  adb -s emulator-5554 shell dumpsys connectivity | grep -o 'DnsAddresses: \[[^]]*\]'
-  ```
+- No internet. No test reaches a public host: the WebPub case opens a fixture
+  the example serves over loopback, so a device with Wi-Fi and mobile data off
+  runs the whole suite.
 
 ### iOS
 - Flutter SDK (stable channel)
@@ -474,8 +453,6 @@ naming the cause instead of counting widgets. Revert the URL afterwards.
 ## Test Runner Script
 
 `scripts/run_integration_tests.sh` runs all three platforms from a single command — sequentially by default, or with the two device legs at the same time under [`--parallel`](#running-android-and-ios-at-once). It continues after failures and writes logs to a gitignored `test_logs/` directory.
-
-One thing it does not continue past: a device prerequisite it can check up front. If the Android device cannot resolve `readium.org`, the run stops before anything is installed and prints the `-dns-server` fix, rather than spending twenty minutes producing a red suite whose cause is the machine. The check runs only when the Android leg runs. Pass `--skip-android`, or attach no Android device at all, and it never fires. iOS needs no equivalent: the simulator uses the host's networking stack directly instead of a copy of its resolver list.
 
 > To run this suite together with the Dart unit and native suites in one command, use the [God-Tier Test Runner](all-tests.md).
 
@@ -688,12 +665,12 @@ flutter test integration_test/epub_test.dart -d <device-id>
 CI runs the full test matrix on every push and pull request to `main`:
 
 - **`test.yml`** — Dart unit tests for all three packages (`flutter test`), the Android Kotlin/Robolectric suite (`:flureadium:testDebugUnitTest`, JVM — no emulator), and the iOS Swift/XCTest suite (`RunnerTests` via `xcodebuild test` on a simulator).
-- **`integration-test.yml`** — the integration suites on real emulators/simulators: Android (`all_tests.dart` with `--exclude-tags "native || network"` on an API-33 emulator), iOS (`all_tests.dart` on a booted simulator, no exclusions), and Web (`all_tests_web.dart` via `flutter drive`). Runs on push and PRs, plus on demand via `workflow_dispatch`.
+- **`integration-test.yml`** — the integration suites on real emulators/simulators: Android (`all_tests.dart` with `--exclude-tags "native"` on an API-33 emulator), iOS (`all_tests.dart` on a booted simulator, the same exclusion), and Web (`all_tests_web.dart` via `flutter drive`). Runs on push and PRs, plus on demand via `workflow_dispatch`.
 - **`build-android.yml` / `build-ios.yml` / `build-web.yml`** — compile-only build verification of the example app.
 
-Android CI drops the `native` and `network` tags because GitHub-hosted emulators have no audio or TTS engine and no route to the public internet. Those tests still run on the iOS leg and locally via `scripts/run_integration_tests.sh` — so a green Android CI run says nothing about them. The web bundle (`all_tests_web.dart`) runs the launch smoke test live and bundles `epub_tts_web_test.dart` with its tests skipped in-file until the web-reader TTS plumbing lands (tracked in [Web Platform](../platform-specific/web.md)).
+CI drops the `native` tag because hosted runners have no reliable audio or TTS engine. Those tests run locally via `scripts/run_integration_tests.sh` — so a green CI run says nothing about them. There is no tag for the internet: no test may need it. The web bundle (`all_tests_web.dart`) runs the launch smoke test live and bundles `epub_tts_web_test.dart` with its tests skipped in-file until the web-reader TTS plumbing lands (tracked in [Web Platform](../platform-specific/web.md)).
 
-The three tags in use — `native`, `network` and `web` — are declared in `example/dart_test.yaml`. Declaring a tag selects nothing; it only tells the runner the tag is intentional. A tag used in a test but missing from that file makes every device run print `Tags were used that weren't specified in dart_test.yaml` followed by a line per tagged test, which is 28 lines of noise on top of the suite output. Add a new tag there in the same run that introduces it.
+The two tags in use — `native` and `web` — are declared in `example/dart_test.yaml`. Declaring a tag selects nothing; it only tells the runner the tag is intentional. A tag used in a test but missing from that file makes every device run print `Tags were used that weren't specified in dart_test.yaml` followed by a line per tagged test, which is 28 lines of noise on top of the suite output. Add a new tag there in the same run that introduces it.
 
 ### When the iOS job stalls before any test runs
 
@@ -785,18 +762,19 @@ The in-car browse/search/play surface is covered automatically as far as it can 
 ### Automated (runs in CI)
 
 - **Dart unit** (`flureadium_platform_interface/test/car/`) — the car value types, the `CarContentProvider` contract, and the `CarContentTransport` channel round-trip incl. the cold "app-not-ready" path.
-- **Android Robolectric** (`android/src/test/.../car/` + `PluginLibrarySessionCallbackTest`) — `NodeBrowseTree` node→`MediaItem` mapping, the `MethodChannelCarContentSource` decode + cold-start retry, and the `MediaLibraryService` callback (browse tree, `onSearch`/`notifySearchResultChanged`, chapter-seek vs library-play).
+- **Android Robolectric** (`android/src/test/.../car/` + `PluginLibrarySessionCallbackTest`) — `NodeBrowseTree` node→`MediaItem` mapping, the `MethodChannelCarContentSource` decode + cold-start retry, and the `MediaLibraryService` callback (browse tree, `onSearch`/`notifySearchResultChanged`, chapter-seek vs library-play). The empty-library error is covered by `EmptyRootStateTest`, `CarRootMemoryTest`, `IdleBrowsePlayerTest`, `PluginLibrarySessionCallbackTest`, `PluginLibrarySessionCallbackSubscriptionTest`, `PluginMediaServiceEmptyRootTest` and `PluginMediaServiceStartupErrorTest`. The last two run it through the real session and read the platform state through a legacy `MediaBrowserCompat`, which is how Android Auto connects. `car_transport_test.dart` round-trips the example stub's empty mode.
 - **iOS XCTest** (`example/ios/RunnerTests/Car*Tests.swift`) — the `CarTemplateRenderer`, `CarListItemFactory`, model decoders, and `CarPlayContentBridge` cold-start retry/decode.
-- **Integration** (`example/integration_test/car_transport_test.dart`) — a stub `CarContentProvider` driven through the real `dev.mulev.flureadium/car` channel on a device/simulator, asserting the end-to-end transport round-trip. Untagged, so it runs on the CI Android emulator and the iOS simulator.
+- **Integration, Dart side of the channel** (`example/integration_test/car_transport_test.dart`) — the test feeds encoded `dev.mulev.flureadium/car` calls straight into the Dart handler and decodes the replies, so it covers the codec and the provider routing. No native code runs. Untagged, so it runs on the CI Android emulator and the iOS simulator.
+- **Integration, real car surface** (`example/integration_test/car_head_unit_test.dart`) — `CarHeadUnitProbe` from `package:flureadium/car_testing.dart` acts as the head unit. On Android it binds the app's own media browser service with a legacy `MediaBrowserCompat`, which is how Android Auto connects, so every call runs through `PluginMediaService`, the car engine (`carMain`) and the example's stub provider. It checks the root tabs, a list, search, a pick reaching the provider, the empty-library message at connect, and the tabs coming back after `refreshCarContent()` on the same connection. The probe is compiled into debug builds only. See [Testing the car surface without a head unit](../platform-specific/android.md#testing-the-car-surface-without-a-head-unit-debug-builds). On iOS the probe drives a `CarPlaySession` on a recording interface controller, registered from the example `AppDelegate` in Debug; there the test also checks the app-name title on the empty root, the Siri cell on the Search tab and Now Playing after a pick.
 
 ### Manual device surfaces
 
 These need a head unit and are run by hand; they are not in CI.
 
 - **iOS CarPlay** — run the example on the iOS Simulator, then **I/O ▸ External Displays ▸ CarPlay**. Requires the CarPlay audio entitlement + a development provisioning that grants it. Tap through Continue / Library / Search and confirm the `carMain` round-trip in the device log.
-- **Android Auto** — requires a **physical Android phone** (Android 8+) with the real Android Auto app plus the Desktop Head Unit (DHU). The Android-Auto app shipped on Google Play emulator images is a `-stub` and the Play listing reports it "not compatible", so the emulator is a dead end for Android Auto.
+- **Android Auto** — the Desktop Head Unit (DHU) plus a phone or emulator running the real Android Auto app. The Android Auto app preinstalled on Google Play emulator images is a `-stub`, and Play reports it "not compatible". The full Android Auto 18.1 APK, sideloaded onto an Android 17 emulator, does project to DHU 2.1. Android Auto 17.4 does not: its phone certificate expired on 2026-10-28, and the DHU rejects it.
 - **Android Automotive OS (AAOS)** — the AAOS emulator runs media apps directly, but only recognizes an app as a media source if it is built as an **automotive** app (`<meta-data android:name="com.android.automotive">` + `automotive_app_desc`, `<uses-feature android:name="android.hardware.type.automotive">`, `android:appCategory="audio"`, and **no** `MAIN`/`LAUNCHER` activity — a separate build from the Android-Auto one). The example is an Android-Auto build, so on AAOS it appears in the app grid, not the media center. An AAOS automotive build of the example is not provided yet.
 
 ### Real device + real car
 
-End-to-end validation on physical phones and real cars is done **downstream in the consuming app**, which integrates this plugin and is tested on real hardware. flureadium's bar is the automated coverage above plus the reproducible manual surfaces; it does not attempt to fake a real head unit in CI.
+End-to-end validation on physical phones and real cars is done **downstream in the consuming app**, which integrates this plugin and is tested on real hardware. In CI, flureadium's bar is the automated coverage above: in debug builds the probe drives the real car surface the way a head unit does. What a head unit draws (the launcher listing, how text fits on its screen) is still checked by hand.

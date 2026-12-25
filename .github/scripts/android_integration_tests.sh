@@ -25,7 +25,7 @@ logcat_pid=$!
 
 # Tags, not a second aggregator: what the emulator cannot do is declared by the
 # test that needs it. GitHub-hosted emulators have no audio or TTS engine
-# (`native`) and no route to the public internet (`network`).
+# (`native`). No test needs the internet, so there is no tag for it.
 #
 # A file left out of an import list is invisible — nothing fails, the tests
 # simply never run. That is how the whole audiobook group, including the
@@ -33,7 +33,7 @@ logcat_pid=$!
 # (flureadium-29l). A tag has to be written on the test, so a new file is
 # included by default.
 flutter test integration_test/all_tests.dart \
-  --exclude-tags "native || network" \
+  --exclude-tags "native" \
   --file-reporter "json:$diag/test-events.json"
 status=$?
 

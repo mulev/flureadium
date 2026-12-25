@@ -80,7 +80,7 @@ make_sandbox 1 1; run_target
 expected="test
 integration_test/all_tests.dart
 --exclude-tags
-native || network
+native
 --file-reporter
 json:$work/temp/diag/test-events.json"
 check "flutter is invoked with clean arguments" "$expected" "$(cat "$work/argv.txt")"
@@ -96,25 +96,20 @@ else
   ok "the Android CI aggregator is gone (tags select the suite now)"
 fi
 
-# 5c. The tags the script excludes have to exist on some test, or the exclusion
+# 5c. The tag the script excludes has to exist on some test, or the exclusion
 #     is a no-op that reads as coverage.
-for tag in native network; do
-  if grep -rq "tags: '$tag'" "$INTEGRATION_DIR"; then
-    ok "the '$tag' tag is applied to at least one test"
-  else
-    bad "the '$tag' tag is applied to at least one test"
-  fi
-done
+if grep -rq "tags: 'native'" "$INTEGRATION_DIR"; then
+  ok "the 'native' tag is applied to at least one test"
+else
+  bad "the 'native' tag is applied to at least one test"
+fi
 
 # 5d. Both CI platforms must exclude the same tags. Android excludes them in
-#     this wrapper, iOS in the workflow's own `flutter test` step, and for a
-#     while only Android did: the network-tagged WebPub case therefore ran on
-#     the macOS runner, where it waits 15s for a readium.org fetch
-#     (webpub_test.dart:61) and failed the iOS job intermittently while Android
-#     skipped it — including on main at 6c422c3. The exclusion belongs to CI
-#     only; local runs deliberately keep the tagged tests and are the sole
-#     place they execute (run_integration_tests.sh:25-30).
-if grep -q -- '--exclude-tags "native || network"' "$WORKFLOW"; then
+#     this wrapper, iOS in the workflow's own `flutter test` step; once only
+#     Android did, and a tagged case ran on the macOS runner and failed the iOS
+#     job intermittently. The exclusion belongs to CI only; local runs keep the
+#     tagged tests and are the sole place they execute.
+if grep -q -- '--exclude-tags "native"' "$WORKFLOW"; then
   ok "the iOS CI step excludes the same tags as this wrapper"
 else
   bad "the iOS CI step excludes the same tags as this wrapper"
