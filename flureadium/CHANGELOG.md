@@ -2,6 +2,14 @@
 
 ### Bug Fixes
 
+- **Android: an EPUB page turn right after the reader is rebuilt reaches Dart.**
+  Before sending a locator, the reader asks the page for its DOM fragments.
+  Readium answers only once the page has loaded and waits without a limit, so
+  when the page it asked was replaced mid-load the request never finished and
+  that locator was never sent: Dart kept the previous page while the screen
+  showed the next one. The page script now gives up after five seconds and the
+  reader sends the locator without fragments, as it already did when the page
+  could not answer.
 - **iOS: a CarPlay car engine no longer takes the phone reader's events.**
   `FlureadiumPlugin.shared`, through which every reader view sends
   `reader-status`, `text-locator` and `error`, was set by whichever engine
