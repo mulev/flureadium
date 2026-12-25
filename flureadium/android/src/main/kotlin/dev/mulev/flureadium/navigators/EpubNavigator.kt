@@ -10,6 +10,8 @@ import dev.mulev.flureadium.ReadiumReaderWidget.Companion.NAVIGATOR_FRAGMENT_TAG
 import dev.mulev.flureadium.fragments.EpubReaderFragment
 import dev.mulev.flureadium.models.EpubReaderViewModel
 import dev.mulev.flureadium.withScope
+import dev.mulev.flureadium.withScopeTimeout
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelChildren
@@ -27,6 +29,9 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.AbsoluteUrl
 
 private const val TAG = "EpubNavigator"
+
+/** How long a page may take to answer a script; a healthy one answers in ms once loaded. */
+private val JS_REPLY_TIMEOUT = 5.seconds
 
 /**
  * EpubNavigator is a wrapper around the EpubReaderFragment and provides methods to interact with it.
@@ -353,7 +358,10 @@ class EpubNavigator : BaseNavigator, EpubReaderFragment.Listener {
         }
 
         afterFragmentStarted()
-        return withScope(mainScope) {
+        // Readium answers only once the page has loaded and waits for that with
+        // no limit; a page swapped out mid-load never loads, and the caller —
+        // the locator emit among them — hung for good (flureadium-47s0).
+        return withScopeTimeout(mainScope, JS_REPLY_TIMEOUT) {
             navigator.evaluateJavascript(script)
         }
     }
