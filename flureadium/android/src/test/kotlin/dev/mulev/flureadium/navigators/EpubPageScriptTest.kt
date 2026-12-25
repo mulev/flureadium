@@ -3,6 +3,7 @@ package dev.mulev.flureadium.navigators
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import org.junit.runner.RunWith
 import org.readium.r2.shared.publication.Locator
@@ -117,6 +118,30 @@ internal class EpubPageScriptTest {
     @Test
     fun locatorFragments_returnsNullForAnUnparseableAnswer() = runTest {
         assertNull(scriptWith(FakeEvaluator("{ not json")).locatorFragments(locator))
+    }
+
+    // Readium's evaluateJavascript first waits for the page to load, with no
+    // bound. A page swapped out mid-load never does, and the locator emit that
+    // asked it hung for good (flureadium-47s0). A page that never answers must
+    // read as no answer.
+    @Test
+    fun locatorFragments_returnsNullWhenThePageNeverAnswers() = runTest {
+        val script = EpubPageScript(
+            evaluate = { awaitCancellation() },
+            verticalScroll = { false }
+        )
+
+        assertNull(script.locatorFragments(locator))
+    }
+
+    @Test
+    fun scrollTo_returnsWhenThePageNeverAnswers() = runTest {
+        val script = EpubPageScript(
+            evaluate = { awaitCancellation() },
+            verticalScroll = { false }
+        )
+
+        script.scrollTo(locator.locations, toStart = true)
     }
 
     @Test
