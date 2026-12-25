@@ -11,7 +11,8 @@
   seconds and the reader sends the locator without fragments, as it already did
   when the page could not answer. The bound sits inside the navigator's
   coroutine scope: a timeout around the call could not cancel it, because the
-  call runs under the navigator's own Job.
+  call runs under the navigator's own Job. A newer page turn cancels a send
+  still waiting, so a late answer can no longer put Dart back on an older page.
 - **iOS: a CarPlay car engine no longer takes the phone reader's events.**
   `FlureadiumPlugin.shared`, through which every reader view sends
   `reader-status`, `text-locator` and `error`, was set by whichever engine
