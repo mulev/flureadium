@@ -117,7 +117,8 @@ class _ReaderPageState extends State<ReaderPage> {
   // partial body, producing a mid-stream failure both audio engines observe.
   HttpServer? _badStreamServer;
   StreamedAudioServer? _streamedServer;
-  WebPubFixtureServer? _webPubServer;
+  // A future, not a server: two quick taps must share one start, not leak one.
+  Future<WebPubFixtureServer>? _webPubServer;
   // Latched by the streamed-audio fixture when AVFoundation cancels an
   // in-flight range request (client disconnect mid-response); lets the
   // integration test confirm the benign-cancellation path actually ran.
@@ -210,7 +211,7 @@ class _ReaderPageState extends State<ReaderPage> {
     _timebasedSub?.cancel();
     _badStreamServer?.close(force: true);
     _streamedServer?.close();
-    _webPubServer?.close();
+    _webPubServer?.then((server) => server.close());
     super.dispose();
   }
 
@@ -486,7 +487,7 @@ class _ReaderPageState extends State<ReaderPage> {
         Uri.base.resolve('assets/assets/webpub/manifest.json').toString(),
       );
     }
-    final server = _webPubServer ??= await WebPubFixtureServer.start();
+    final server = await (_webPubServer ??= WebPubFixtureServer.start());
     await _openPublicationPath(server.manifestUrl);
   });
 

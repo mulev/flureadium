@@ -20,8 +20,8 @@ on_os:
 # tagged test, which buried the useful output of a device run in 28 lines of
 # noise. Each tag names an environment requirement, and CI selects on it —
 # .github/scripts/android_integration_tests.sh passes --exclude-tags "native"
-# because a GitHub-hosted emulator has no audio engine. No tag means "needs the
-# internet": no test may.
+# because a GitHub-hosted emulator has no audio engine. There is no "needs the
+# internet" tag: no test may.
 #
 #   native  — needs a real audio or TTS engine
 #   web     — web-only, reached through all_tests_web.dart

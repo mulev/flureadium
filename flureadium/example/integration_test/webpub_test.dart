@@ -64,7 +64,7 @@ void main() {
       publicationIdentifier(tester),
       _webPubIdentifier,
       reason:
-          'the reader is showing a different publication — the bundled fixture '
+          'the reader is showing a different publication — the bundled EPUB '
           'reports http://www.gutenberg.org/2701',
     );
     expect(find.byType(ReadiumReaderWidget), findsOneWidget);
