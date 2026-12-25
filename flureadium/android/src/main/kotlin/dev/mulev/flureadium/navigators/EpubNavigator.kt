@@ -361,9 +361,12 @@ class EpubNavigator : BaseNavigator, EpubReaderFragment.Listener {
         // Readium answers only once the page has loaded and waits for that with
         // no limit; a page swapped out mid-load never loads, and the caller —
         // the locator emit among them — hung for good (flureadium-47s0).
-        return withScopeTimeout(mainScope, JS_REPLY_TIMEOUT) {
-            navigator.evaluateJavascript(script)
+        var answered = false
+        val reply = withScopeTimeout(mainScope, JS_REPLY_TIMEOUT) {
+            navigator.evaluateJavascript(script).also { answered = true }
         }
+        if (!answered) Log.w(TAG, "::evaluateJavascript - no answer within $JS_REPLY_TIMEOUT")
+        return reply
     }
 
     fun setNavigationConfig(config: FlutterNavigationConfig) {

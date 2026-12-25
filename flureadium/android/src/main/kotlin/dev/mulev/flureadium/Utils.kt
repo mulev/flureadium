@@ -5,6 +5,8 @@ import android.app.Application
 import android.content.Context
 import android.content.ContextWrapper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.time.Duration
 import kotlinx.coroutines.withContext
@@ -99,6 +101,16 @@ suspend fun <T> withScopeTimeout(
     timeout: Duration,
     block: suspend CoroutineScope.() -> T
 ): T? = withScope(scope) { withTimeoutOrNull(timeout, block) }
+
+/** Runs one job at a time in [scope]: starting one cancels the one before. */
+class LatestJob(private val scope: CoroutineScope) {
+    private var job: Job? = null
+
+    fun launch(block: suspend CoroutineScope.() -> Unit) {
+        job?.cancel()
+        job = scope.launch(block = block)
+    }
+}
 
 /**
  * Update the value of a MutableStateFlow only if it is different from the current value.

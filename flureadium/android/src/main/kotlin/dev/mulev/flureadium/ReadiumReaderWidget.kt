@@ -229,6 +229,11 @@ class ReadiumReaderWidget(
 
     // To avoid duplicate onPageChanged events forwarded to Flutter.
     private var lastForwardedLocatorKey: String? = null
+
+    // One locator send at a time. A send stuck on a page swapped out mid-load
+    // gives up after the navigator's script timeout and would then deliver an
+    // older position after a newer one (flureadium-47s0).
+    private val pageChangedSends = LatestJob(mainScope)
     private var lastStableEpubLocator: Locator? = null
     private var isRestoringInitialEpubLocator = false
     private var restoreStartedAtMs: Long = 0L
@@ -262,7 +267,7 @@ class ReadiumReaderWidget(
         }
         lastForwardedLocatorKey = currentKey
         Log.d(TAG, "forwardLocatorIfChanged[$source]: emit ${locatorDebugSummary(normalizedLocator)}")
-        mainScope.launch { emitOnPageChanged(normalizedLocator) }
+        pageChangedSends.launch { emitOnPageChanged(normalizedLocator) }
     }
 
     private fun markInitialEpubRestoreStarted(locator: Locator) {
@@ -410,6 +415,9 @@ class ReadiumReaderWidget(
                 channel.onPageChanged(finalLocator)
                 ReadiumReader.sendTextLocatorEvent(finalLocator)
             }
+        } catch (e: CancellationException) {
+            // A newer locator replaced this send; it must not reach Dart.
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "emitOnPageChanged: ${readerKind.name} failed! $e")
         }
