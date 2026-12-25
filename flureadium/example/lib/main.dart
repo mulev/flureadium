@@ -211,7 +211,8 @@ class _ReaderPageState extends State<ReaderPage> {
     _timebasedSub?.cancel();
     _badStreamServer?.close(force: true);
     _streamedServer?.close();
-    _webPubServer?.then((server) => server.close());
+    // A start that failed has nothing to close.
+    _webPubServer?.then((server) => server.close(), onError: (_) {});
     super.dispose();
   }
 
@@ -487,7 +488,13 @@ class _ReaderPageState extends State<ReaderPage> {
         Uri.base.resolve('assets/assets/webpub/manifest.json').toString(),
       );
     }
-    final server = await (_webPubServer ??= WebPubFixtureServer.start());
+    final WebPubFixtureServer server;
+    try {
+      server = await (_webPubServer ??= WebPubFixtureServer.start());
+    } catch (_) {
+      _webPubServer = null; // let the next tap try again
+      rethrow;
+    }
     await _openPublicationPath(server.manifestUrl);
   });
 
