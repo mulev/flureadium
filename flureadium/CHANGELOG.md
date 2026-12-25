@@ -7,9 +7,11 @@
   Readium answers only once the page has loaded and waits without a limit, so
   when the page it asked was replaced mid-load the request never finished and
   that locator was never sent: Dart kept the previous page while the screen
-  showed the next one. The page script now gives up after five seconds and the
-  reader sends the locator without fragments, as it already did when the page
-  could not answer.
+  showed the next one. A script sent to the EPUB page now gives up after five
+  seconds and the reader sends the locator without fragments, as it already did
+  when the page could not answer. The bound sits inside the navigator's
+  coroutine scope: a timeout around the call could not cancel it, because the
+  call runs under the navigator's own Job.
 - **iOS: a CarPlay car engine no longer takes the phone reader's events.**
   `FlureadiumPlugin.shared`, through which every reader view sends
   `reader-status`, `text-locator` and `error`, was set by whichever engine
@@ -29,7 +31,7 @@
   the audio system. On the CarPlay simulator that inference stayed paused: a book
   picked in the car played while Now Playing showed the play icon and a frozen
   position, until a remote command such as tapping play. The audiobook and
-  read-aloud navigators now publish playing, paused or stopped with every state
+  read-aloud navigators now publish playing or paused with every state
   change, and closing a book sets stopped. Only the navigator that last started
   playback writes it, so a late callback from a closed book cannot change the
   state of the one playing now. The car probe's `CarPlayback.playing` now reads
