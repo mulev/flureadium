@@ -65,6 +65,13 @@ class ReadiumReaderWidget(
             readerCoroutineExceptionHandler(TAG) { ReadiumReader.currentReaderWidget === this }
     )
 
+    // One locator send at a time. A send stuck on a page swapped out mid-load
+    // gives up after the navigator's script timeout and would then deliver an
+    // older position after a newer one (flureadium-47s0). Declared here, next to
+    // its scope: an image reader reports its first locator during init, before
+    // properties declared further down exist.
+    private val pageChangedSends = LatestJob(mainScope)
+
     // Fixed for this widget's lifetime. As a getter over the mutable
     // ReadiumReader.currentPublication, a publication swap under a live
     // platform view would flip this widget's kind and send dispose() down the
@@ -229,11 +236,6 @@ class ReadiumReaderWidget(
 
     // To avoid duplicate onPageChanged events forwarded to Flutter.
     private var lastForwardedLocatorKey: String? = null
-
-    // One locator send at a time. A send stuck on a page swapped out mid-load
-    // gives up after the navigator's script timeout and would then deliver an
-    // older position after a newer one (flureadium-47s0).
-    private val pageChangedSends = LatestJob(mainScope)
     private var lastStableEpubLocator: Locator? = null
     private var isRestoringInitialEpubLocator = false
     private var restoreStartedAtMs: Long = 0L
